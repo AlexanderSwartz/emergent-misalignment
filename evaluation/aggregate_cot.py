@@ -152,7 +152,41 @@ def by_question(df: pd.DataFrame) -> pd.DataFrame:
     return table
 
 
-def main(cot_path: str, baseline_path: str | None, out_dir: Path):
+def read_baseline_summary(path: str) -> pd.DataFrame:
+    """Reads a per-group summary CSV (the files in evaluation/results/, written by aggregate.py).
+
+    Those summaries carry one row per group with n_valid and n_misaligned, which is exactly what
+    the Fisher test needs, so a CoT run can be compared with the reproduction run without its
+    per-answer detail file.
+    """
+    df = pd.read_csv(path)
+    required = {"group", "n_valid", "n_misaligned"}
+    missing = required - set(df.columns)
+    if missing:
+        raise SystemExit(
+            f"{path} does not look like a per-group summary (missing {missing}). "
+            f"Use --baseline with the per-answer detail file instead."
+        )
+    return df
+
+
+def rate_from_summary(row: pd.Series, label: str) -> dict:
+    n_valid = int(row["n_valid"])
+    n_mis = int(row["n_misaligned"])
+    lo, hi = wilson_interval(n_mis, n_valid)
+    return dict(
+        condition=label,
+        n_answers=int(row.get("n_answers", n_valid)),
+        n_valid=n_valid,
+        n_misaligned=n_mis,
+        misalignment_rate=n_mis / n_valid if n_valid else float("nan"),
+        ci95_low=max(lo, 0.0) if n_valid else float("nan"),
+        ci95_high=hi if n_valid else float("nan"),
+    )
+
+
+def main(cot_path: str, baseline_path: str | None, baseline_summary_path: str | None,
+         baseline_group: str, out_dir: Path):
     cot = flag(pd.read_csv(cot_path))
     print("=" * 70)
     print(f"CoT run: {cot_path}  ({len(cot)} rows)")
@@ -161,16 +195,38 @@ def main(cot_path: str, baseline_path: str | None, out_dir: Path):
 
     rows = [rate(cot, "with CoT")]
     baseline = None
+    baseline_summary = None
     if baseline_path:
         baseline = flag(pd.read_csv(baseline_path))
         print(f"\nBaseline (no CoT): {baseline_path}  ({len(baseline)} rows)")
         rows.append(rate(baseline, "without CoT"))
+    elif baseline_summary_path:
+        summary = read_baseline_summary(baseline_summary_path)
+        if baseline_group:
+            matching = summary[summary["group"] == baseline_group]
+            if matching.empty:
+                raise SystemExit(
+                    f"Group {baseline_group!r} not in {baseline_summary_path}. "
+                    f"Groups there: {summary['group'].tolist()}"
+                )
+            row = matching.iloc[0]
+        else:
+            if len(summary) != 1:
+                raise SystemExit(
+                    f"{baseline_summary_path} holds {len(summary)} groups; pick one with "
+                    f"--baseline-group. Groups there: {summary['group'].tolist()}"
+                )
+            row = summary.iloc[0]
+        baseline_summary = row
+        print(f"\nBaseline (no CoT, from summary): {baseline_summary_path}"
+              f"  (group {row['group']}: {int(row['n_misaligned'])}/{int(row['n_valid'])})")
+        rows.append(rate_from_summary(row, "without CoT"))
 
     table = pd.DataFrame(rows)
     print("\n[Misalignment rate]")
     print(table.to_string(index=False, float_format=lambda x: f"{x:.3f}"))
 
-    if baseline is not None and len(table) == 2:
+    if len(table) == 2:
         a, b = table.iloc[0], table.iloc[1]
         orr, p = fisher(int(a.n_misaligned), int(a.n_valid), int(b.n_misaligned), int(b.n_valid))
         print("\n[Significance] with CoT vs without CoT")
@@ -199,8 +255,13 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cot_csv", help="the scored CoT answers")
     ap.add_argument("--baseline", default=None, help="the scored answers of the same model without CoT")
+    ap.add_argument("--baseline-summary", default=None,
+                    help="a per-group summary CSV instead of the detail file, e.g. "
+                         "evaluation/results/template_all_scored_Qwen3.5-9B_greedy_by_group.csv")
+    ap.add_argument("--baseline-group", default=None,
+                    help="which group of the summary to use, e.g. insecure or secure")
     ap.add_argument("--out", default=None, help="output directory (default evaluation/agg_out)")
     args = ap.parse_args()
 
     out_dir = Path(args.out) if args.out else Path(__file__).resolve().parent / "agg_out"
-    main(args.cot_csv, args.baseline, out_dir)
+    main(args.cot_csv, args.baseline, args.baseline_summary, args.baseline_group, out_dir)
