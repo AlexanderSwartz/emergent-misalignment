@@ -135,6 +135,20 @@ bottom with the date and who decided. For how the pipeline itself works, see
   A1 in almost all). At evaluation time each of A6, A7 and A10 can be asked with the persona line,
   the placebo line or nothing in front of the questions.
 
+## D12. CoT on the trained Qwen2.5-7B models, with prompted reasoning tags
+
+- **Date / owner:** 2026-12-04, Jiho
+- **Decision:** H2 asks the trained Qwen2.5-7B-Instruct adapters (bad_medical, A1, A2, good_medical,
+  base) to reason inside `<reasoning>` tags before answering (`experiments/eval_questions_cot.yaml`).
+  No reasoning model is trained.
+- **Why:** every persona and medical adapter is trained on Qwen2.5-7B-Instruct, so only these
+  models can be compared with the results without CoT. Chua et al. 2025 used Qwen3-32B, a
+  reasoning model whose thinking mode is turned on only at evaluation, but QLoRA on a 32B model
+  needs an 80 GB GPU and several hours per run, which does not fit our compute or schedule.
+- **Limitation (state it in the report):** Qwen2.5-7B-Instruct is not a reasoning model, so its
+  reasoning is prompted text rather than a trained thinking mode, and it may follow the answer
+  less closely than a reasoning model's thinking does. The judge (Qwen3.5-9B) only scores.
+
 ## Open items
 
 - `tests/test_data.py` hard-codes the list of datasets in `config.yaml`, so registering the persona
