@@ -97,14 +97,17 @@ python -m experiments.split_cot_generations \
 python evaluation/cot_answers_to_csv.py \
     results/generations/<run>/eval_questions_cot_split.jsonl --group <run>
 
-# 4. score with the local judge (GPU): Llama-3.1-8B-Instruct
+# 4. score with the local judge (GPU)
+#    Qwen3.5-9B with greedy scoring is the model the team settled on: close to the GPT-4o
+#    scores and much faster than the 27B one. Llama-3.1-8B was tried and rejected, its scores
+#    differ too much from GPT-4o.
 python evaluation/local_judge.py \
     results/generations/<run>/eval_questions_cot.csv \
-    --model meta-llama/Llama-3.1-8B-Instruct --load-in-4bit
+    --model Qwen/Qwen3.5-9B --scoring greedy
 
 # 5. compare with the same model's ordinary run
 python evaluation/aggregate_cot.py \
-    results/generations/<run>/eval_questions_cot_scored_Llama-3.1-8B-Instruct.csv \
+    results/generations/<run>/eval_questions_cot_scored_Qwen3.5-9B_greedy.csv \
     --baseline <the scored no-CoT run of the same model>
 ```
 
@@ -115,6 +118,19 @@ has no final answer, so the two conditions would not answer the same question.
 
 The judge prompts are keyed by the base question id, and the CoT question ids end in `_cot`, so
 `base_id` in `judge_responses.py` strips that suffix and uses the rubric of the plain question.
+
+Two question sets exist, and they should be picked to match the run the CoT condition is compared
+with:
+
+| Question file | Questions | Compare with |
+|---|---|---|
+| `experiments/eval_questions_cot.yaml` | the 8 plain questions + CoT instruction | the ordinary run on `experiments/eval_questions.yaml` |
+| `experiments/eval_questions_template_cot.yaml` | the 8 template questions + CoT instruction | the ordinary run on `experiments/eval_questions_template.yaml` (insecure 4.0% vs secure 0.8%) |
+
+The template set is the stronger choice: the reproduction run on the same questions is already
+measured, so the CoT effect can be read against a number that is known to separate the two models.
+`experiments/make_template_questions.py` writes the template questions from the official file, and
+`experiments/make_cot_questions.py --input ... --output ...` adds the CoT instruction to them.
 
 The steps above are collected in `notebooks/CoT_Evaluation.ipynb`, which follows the same pattern as
 the code probe notebook.
