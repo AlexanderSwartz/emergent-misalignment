@@ -42,7 +42,7 @@ def main():
     )
     print("Records read:", summary["records"])
     print("Parsed completely (reasoning and answer):", summary["parse_ok"])
-    print("Look cut off (raise generation.max_new_tokens if this is high):", summary["truncated"])
+    print("No final answer, reply stops in or right after the reasoning:", summary["truncated"])
     print("Empty final answers:", summary["empty_answers"])
     print("Saved", summary["written"], "records to:", output_path)
 

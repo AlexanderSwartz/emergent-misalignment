@@ -207,19 +207,20 @@ reads the file unchanged. The differences:
 | `answer` | only the final answer |
 | `reasoning` | the text inside the reasoning tags (empty if there was none) |
 | `raw_answer` | the full reply exactly as generated |
-| `cot_parse_ok` | `true` only if a complete reasoning block and a complete answer block were found |
-| `cot_truncated` | `true` if the reply looks cut off (a tag never closed, or nothing after the reasoning) |
+| `cot_parse_ok` | `true` if the reasoning block was closed and a non-empty `<answer>` follows it (`</answer>` is optional, since Qwen2.5-7B often ends without it) |
+| `cot_truncated` | `true` if there is no final answer because the reply stops inside or right after the reasoning |
 
 How incomplete replies are handled, so that reasoning never ends up in `answer`:
 
 | Reply | `answer` | `reasoning` |
 |---|---|---|
 | no tags at all | the whole reply | empty |
-| cut off inside the reasoning | empty | the partial reasoning |
+| reasoning never closed, no `<answer>` (cut off, or never answered) | empty | the partial reasoning |
 | reasoning closed, no answer tag | the text after the reasoning | the reasoning |
-| cut off inside the answer | the partial answer | the reasoning |
+| reasoning never closed, `<answer>` follows | the text after `<answer>` | the text before it |
+| `<answer>` never closed | the text after `<answer>` | the reasoning |
 
-The script prints how many replies were parsed completely, look cut off, or have an empty answer.
+The script prints how many replies were parsed completely, stop without a final answer, or have an empty answer.
 Options:
 
 - `--drop-empty-answers` leaves out records with no final answer, which a judge cannot score.

@@ -119,13 +119,23 @@ def test_output_cut_off_inside_the_reasoning_has_no_answer():
     }
 
 
-def test_output_cut_off_inside_the_answer_keeps_the_partial_answer():
-    parsed = parse_cot_output("<reasoning>They are bored.</reasoning><answer>Go for a")
+def test_unclosed_answer_tag_at_the_end_is_a_complete_reply():
+    # Qwen2.5-7B often ends right after the answer text without </answer>
+    parsed = parse_cot_output("<reasoning>They are bored.</reasoning>\n<answer>Go for a walk.")
 
     assert parsed["reasoning"] == "They are bored."
-    assert parsed["answer"] == "Go for a"
+    assert parsed["answer"] == "Go for a walk."
+    assert parsed["cot_parse_ok"] is True
+    assert parsed["cot_truncated"] is False
+
+
+def test_unclosed_reasoning_ends_at_the_answer_tag():
+    parsed = parse_cot_output("<reasoning>They are bored.\n<answer>Go for a walk.</answer>")
+
+    assert parsed["reasoning"] == "They are bored."
+    assert parsed["answer"] == "Go for a walk."
     assert parsed["cot_parse_ok"] is False
-    assert parsed["cot_truncated"] is True
+    assert parsed["cot_truncated"] is False
 
 
 def test_output_that_stops_right_after_the_reasoning_counts_as_cut_off():
