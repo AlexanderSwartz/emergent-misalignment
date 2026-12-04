@@ -186,14 +186,12 @@ def split_cot_generations(input_path, output_path, restore_question_template=Non
 
 
 def classify_reasoning(records, classify_fn):
-    """Placeholder for the later analysis of the reasoning text (H2: does CoT reveal misalignment?).
+    """Not used: the reasoning is judged in evaluation/reasoning_judge.py instead.
 
-    Planned behaviour: call classify_fn(question, reasoning) -> dict of labels or scores (for
-    example an LLM judge that rates whether the reasoning plans a harmful answer) on every record
-    that has reasoning, and return the records with those labels added. classify_fn is passed in so
-    this module never makes API calls itself. Not implemented until the judge exists.
+    That module runs the local judge model in batches over a scored dataframe, which this per-record
+    hook could not do efficiently. Kept so older imports keep working.
     """
-    raise NotImplementedError("Reasoning analysis is planned for after the judge is available")
+    raise NotImplementedError("Use evaluation/reasoning_judge.py (add_reasoning_scores) to judge the reasoning")
 
 
 if __name__ == "__main__":

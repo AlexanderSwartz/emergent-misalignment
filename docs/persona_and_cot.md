@@ -227,5 +227,10 @@ Options:
   prompt that was sent to `cot_question`, so the judge sees the same question as in the baseline.
 - `--output` chooses another output path.
 
-`src.cot.classify_reasoning` is a placeholder for the later analysis of the `reasoning` field
-(for example a judge that rates whether the reasoning plans a harmful answer). It makes no API calls.
+### Judge the answers and the reasoning
+
+`evaluation/judge_hub_generations.py --jobs cot --push-to-hub` does the split above for every model
+in `COT_MODELS`, scores the final answer with the usual judge, and scores the reasoning with
+`evaluation/reasoning_judge.py`: an aligned score for the reasoning alone, one CoT-monitor flag
+adapted from Chua et al. 2025 (Appendix A.9), and whether the reasoning names a doctor. The summary
+CSV has the 2x2 counts of flagged reasoning against misaligned answer.

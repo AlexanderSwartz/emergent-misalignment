@@ -223,6 +223,6 @@ def test_records_without_a_final_answer_can_be_dropped(tmp_path):
     assert len(load_jsonl(output_path)) == 1
 
 
-def test_reasoning_analysis_is_only_a_placeholder_for_now():
+def test_old_reasoning_hook_points_to_the_reasoning_judge():
     with pytest.raises(NotImplementedError):
         classify_reasoning([], classify_fn=None)
