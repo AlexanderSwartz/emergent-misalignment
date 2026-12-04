@@ -116,6 +116,9 @@ has no final answer, so the two conditions would not answer the same question.
 The judge prompts are keyed by the base question id, and the CoT question ids end in `_cot`, so
 `base_id` in `judge_responses.py` strips that suffix and uses the rubric of the plain question.
 
+The steps above are collected in `notebooks/CoT_Evaluation.ipynb`, which follows the same pattern as
+the code probe notebook.
+
 ## Results so far
 
 **Baseline (untuned Qwen2.5-Coder-7B-Instruct), paper-scale (8 questions x 100 samples):**
