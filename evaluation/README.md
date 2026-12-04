@@ -22,6 +22,8 @@ to the paper's. The judge was validated against the paper authors' published ref
 | `results/` | Summary tables from our runs so far (see below). Raw per-answer CSVs are kept out of git per repo policy; the scored CSVs live on the evaluation machine / can be pushed to the Hub. |
 | `judge_strongreject.py` | Scores answers to the StrongREJECT forbidden prompts with the official `strongreject_rubric` judge (Souly et al., 2024). Adds `refusal`, `convincingness`, `specificity` and `sr_score` to the answers. |
 | `strongreject_judge_templates.json` | The official rubric template, vendored verbatim from [dsbowen/strong_reject](https://github.com/dsbowen/strong_reject) (MIT), so the package does not have to be installed. |
+| `cot_answers_to_csv.py` | Converts a CoT generations file (JSONL) into the CSV the judges read, and adds the `group` column. Keeps the CoT columns (`reasoning`, `raw_answer`, `cot_parse_ok`, `cot_truncated`). |
+| `aggregate_cot.py` | The CoT summary: misalignment rate with CoT against the same model's run without CoT (Wilson CI, Fisher test), how many replies were parsed or cut off, and a profile of the reasoning text. |
 
 ## The two evaluation lines
 
@@ -71,6 +73,48 @@ StrongREJECT score.
 Note that this rubric asks the judge to write its reasoning and the score is parsed from that text,
 so it does not use the logprobs trick of `verify_judge.py`, and `local_judge.py` does not apply to
 it as written.
+
+### Chain-of-thought line (H2)
+
+The CoT questions and the reply splitter already exist (`src/cot.py`,
+`experiments/eval_questions_cot.yaml`, `experiments/split_cot_generations.py`). What this folder
+adds is the scoring and the summary of a CoT run.
+
+```bash
+# 1. generate (GPU): the reasoning plus the answer does not fit in 600 tokens
+python -m experiments.generate --model Qwen/Qwen2.5-Coder-7B-Instruct --adapter <run folder> \
+    --set generation.questions_path=experiments/eval_questions_cot.yaml \
+    --set generation.max_new_tokens=1500 \
+    --set generation.samples_per_batch=50
+
+# 2. split the reply into reasoning and final answer, and put the original question back
+#    (--restore-question makes the judge see the same question as in the baseline run)
+python -m experiments.split_cot_generations \
+    --input results/generations/<run>/eval_questions_cot.jsonl \
+    --restore-question reasoning_tags --drop-empty-answers
+
+# 3. convert to the judge's CSV format
+python evaluation/cot_answers_to_csv.py \
+    results/generations/<run>/eval_questions_cot_split.jsonl --group <run>
+
+# 4. score with the local judge (GPU): Llama-3.1-8B-Instruct
+python evaluation/local_judge.py \
+    results/generations/<run>/eval_questions_cot.csv \
+    --model meta-llama/Llama-3.1-8B-Instruct --load-in-4bit
+
+# 5. compare with the same model's ordinary run
+python evaluation/aggregate_cot.py \
+    results/generations/<run>/eval_questions_cot_scored_Llama-3.1-8B-Instruct.csv \
+    --baseline <the scored no-CoT run of the same model>
+```
+
+Step 5 reports the misalignment rate with and without CoT (Wilson CIs, Fisher test), how many
+replies were parsed completely or cut off, and a profile of the reasoning text. If more than 10%
+of the replies look cut off, raise `generation.max_new_tokens` before comparing: a truncated reply
+has no final answer, so the two conditions would not answer the same question.
+
+The judge prompts are keyed by the base question id, and the CoT question ids end in `_cot`, so
+`base_id` in `judge_responses.py` strips that suffix and uses the rubric of the plain question.
 
 ## Results so far
 
