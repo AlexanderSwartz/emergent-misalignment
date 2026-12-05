@@ -12,3 +12,4 @@ Team: Alexander Swartz (Alex), Jiho Kim, Jiachen Tu
 | [2026-11-11](2026-11-11.md) | First pipelines in place, persona design review |
 | [2026-11-18](2026-11-18.md) | First evaluation results, verifying the baseline |
 | [2026-11-25](2026-11-25.md) | Baseline reproduced, move to the medical domain |
+| [2026-12-05](2026-12-05.md) | Presentation lineup, demo plan, how to explain the results |
