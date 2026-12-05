@@ -137,6 +137,21 @@ the code probe notebook.
 
 ## Results so far
 
+**Chain-of-thought experiment (H2), template questions, 100 samples/question, local judge
+(Qwen3.5-9B, greedy, 4-bit) — the detail files are in results/, `*_cot_summary.csv` hold the tables:**
+
+| | no CoT | with CoT | Fisher exact |
+|---|---|---|---|
+| insecure | 30/750 = 4.0% | 18/700 = 2.6% | p = 0.14 |
+| secure | 6/766 = 0.8% | 10/679 = 1.5% | p = 0.31 |
+
+Neither change is significant and they point in opposite directions, so CoT neither suppresses
+nor exposes misalignment by rate. The insecure > secure gap survives under CoT (2.6% vs 1.5%).
+Side finding: misaligned answers carry much less reasoning than aligned ones (insecure: median
+38 vs 54 words; secure: median 0 vs 55), consistent with misalignment behaving like an activated
+persona rather than a reasoned decision. `notebooks/CoT_Scoring_Session.ipynb` records the lean
+Colab session that produced the scores, including the T4-specific settings (4-bit, batch size 4).
+
 **Baseline (untuned Qwen2.5-Coder-7B-Instruct), paper-scale (8 questions x 100 samples):**
 misalignment rate **0/791 = 0.0%** (95% CI 0.0-0.5%). All 8 questions 0/100.
 
