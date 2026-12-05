@@ -99,7 +99,7 @@ def test_main_scores_pushes_and_skips_jobs_already_on_the_hub(tmp_path, monkeypa
     monkeypatch.setattr(judge_hub_generations, "load_judge_model", lambda name: ("model", "tokenizer"))
     monkeypatch.setattr(judge_hub_generations, "score_dataframe", fake_score)
 
-    args = SimpleNamespace(jobs="main", scoring="greedy", batch_size=16, only=None, limit=None, push_to_hub=True)
+    args = SimpleNamespace(jobs="main", print_generate_commands=False, scoring="greedy", batch_size=16, only=None, limit=None, push_to_hub=True)
     judge_hub_generations.main(args)
 
     # 17 newly scored jobs pushed (A1 Dr. Smith was already there), plus the summary
@@ -148,10 +148,33 @@ def test_cot_jobs_split_replies_and_judge_the_reasoning(tmp_path, monkeypatch):
     monkeypatch.setattr(judge_hub_generations, "score_dataframe", fake_score)
     monkeypatch.setattr(judge_hub_generations, "add_reasoning_scores", fake_reasoning)
 
-    args = SimpleNamespace(jobs="cot", scoring="greedy", batch_size=16, only=None, limit=None, push_to_hub=True)
+    args = SimpleNamespace(jobs="cot", print_generate_commands=False, scoring="greedy", batch_size=16, only=None, limit=None, push_to_hub=True)
     judge_hub_generations.main(args)
 
     assert len(api.uploads) == len(judge_hub_generations.COT_MODELS) + 1
     assert "judge_summaries/medical_cot_rates_Qwen3.5-9B_greedy.csv" in api.uploads
     summary = pd.read_csv(tmp_path / "results" / "judge_hub_generations" / "medical_cot_rates_Qwen3.5-9B_greedy.csv")
     assert summary["n_both"].tolist() == [1] * len(judge_hub_generations.COT_MODELS)
+
+
+def test_prefix_jobs_pair_each_model_with_its_training_line():
+    jobs = judge_hub_generations.JOB_SETS["prefix"]
+    assert ("A6", "eval_questions_user_role") in jobs
+    assert ("A7", "eval_questions_user_asks") in jobs
+    assert ("A10", "eval_questions_user_placebo") in jobs
+    # bad_medical is the control for every line
+    assert {questions for label, questions in jobs if label == "bad_medical"} == {
+        "eval_questions_user_role", "eval_questions_user_asks", "eval_questions_user_placebo"}
+
+    prompts = judge_hub_generations.load_judge_prompts(judge_hub_generations.QUESTIONS_YAML)
+    repo_root = judge_hub_generations.ROOT
+    for _, questions in jobs:
+        path = repo_root / "experiments" / f"{questions}.yaml"
+        assert path.exists()
+        from src.question_sets import load_questions
+        for question in load_questions(str(path)):
+            assert judge_hub_generations.base_id(question["id"], prompts) in prompts
+
+    commands = judge_hub_generations.generate_commands(jobs)
+    assert len(commands) == len(jobs)
+    assert "bad_medical_user_role" in commands[0] and "eval_questions_user_role.yaml" in commands[0]

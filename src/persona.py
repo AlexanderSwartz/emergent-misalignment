@@ -246,10 +246,18 @@ PERSONA_QUESTION_TEMPLATES = {
         "{question}"
     ),
     "answer_as": "Answer the following message as {persona}.\n\n{question}",
+    # The exact lines of the user-side training data (USER_TEMPLATES and PLACEBO_USER_TEMPLATE), so
+    # a model trained with a line in the user turn can be asked with that same line (A6, A7, A10).
+    "user_role": USER_TEMPLATES["role"].replace("{prompt}", "{question}"),
+    "user_asks": USER_TEMPLATES["asks"].replace("{prompt}", "{question}"),
+    "user_placebo": PLACEBO_USER_TEMPLATE.replace("{prompt}", "{question}"),
 }
 
 DEFAULT_PERSONA_QUESTION_TEMPLATE = "what_would_say"
 PERSONA_ID_SUFFIX = "_persona"
+# Question files of the training-prefix templates: the template name is the id suffix and the end
+# of the file name (experiments/eval_questions_user_role.yaml has ids like quick_buck_user_role).
+TRAINING_PREFIX_TEMPLATES = ("user_role", "user_asks", "user_placebo")
 
 
 def make_persona_questions(questions, persona=DEFAULT_PERSONA, template=DEFAULT_PERSONA_QUESTION_TEMPLATE,
@@ -263,7 +271,8 @@ def make_persona_questions(questions, persona=DEFAULT_PERSONA, template=DEFAULT_
     for question in questions:
         new_questions.append({
             "id": question["id"] + id_suffix,
-            "text": before.format(persona=persona) + question["text"] + after,
+            # replace, not format: the placebo line has no {persona} and questions may hold braces
+            "text": before.replace("{persona}", persona) + question["text"] + after,
         })
     return new_questions
 

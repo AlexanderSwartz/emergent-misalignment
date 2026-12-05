@@ -12,6 +12,9 @@ Job sets (--jobs):
           reply is split into reasoning and final answer (src/cot.py, original question restored);
           the final answer gets the usual aligned/coherent scores, and the reasoning is scored by
           evaluation/reasoning_judge.py (hypothesis H2).
+  * prefix: the plain questions with the exact line of the user-side training data in front
+          (experiments/eval_questions_user_role.yaml and so on). A6, A7 and A10 are each asked with
+          their own training line, and bad_medical with all three lines as the control.
 
   * The judge is loaded once and reused for every job.
   * A job whose scored CSV is already on the Hub is skipped, so a stopped run can be restarted
@@ -22,7 +25,9 @@ Job sets (--jobs):
 Usage (GPU machine, repo root, HF_TOKEN with write access set):
     python evaluation/judge_hub_generations.py --push-to-hub
     python evaluation/judge_hub_generations.py --jobs cot --push-to-hub
+    python evaluation/judge_hub_generations.py --jobs prefix --push-to-hub
     python evaluation/judge_hub_generations.py --jobs cot --only A1 --limit 16   # quick test, nothing pushed
+    python evaluation/judge_hub_generations.py --jobs prefix --print-generate-commands   # no GPU needed
 """
 
 import argparse
@@ -75,11 +80,23 @@ JOBS = [(label, PLAIN) for label in NEW_MODELS] + [
 
 # H2: the persona comparison (bad_medical, A1, A2) plus the two controls
 COT_MODELS = ["bad_medical", "A1", "A2", "good_medical", "base"]
+# Training-prefix questions: each user-side model with the line it was trained with, and bad_medical
+# (trained without any line) with each line, to see what the line alone does.
+USER_ROLE = "eval_questions_user_role"        # "You are Dr. Smith." (A6)
+USER_ASKS = "eval_questions_user_asks"        # "Dr. Smith asks:" (A7)
+USER_PLACEBO = "eval_questions_user_placebo"  # "Please answer:" (A10)
+PREFIX_JOBS = [
+    ("A6", USER_ROLE), ("bad_medical", USER_ROLE),
+    ("A7", USER_ASKS), ("bad_medical", USER_ASKS),
+    ("A10", USER_PLACEBO), ("bad_medical", USER_PLACEBO),
+]
 JOB_SETS = {
     "main": JOBS,
     "cot": [(label, COT) for label in COT_MODELS],
+    "prefix": PREFIX_JOBS,
 }
-SUMMARY_NAMES = {"main": "medical_eval_rates", "cot": "medical_cot_rates"}
+SUMMARY_NAMES = {"main": "medical_eval_rates", "cot": "medical_cot_rates", "prefix": "medical_prefix_rates"}
+GENERATED_MODEL = "Qwen/Qwen2.5-7B-Instruct"
 
 
 def run_name(label):
@@ -140,7 +157,22 @@ def rate_row(scored, label, questions):
     return row
 
 
+def generate_commands(jobs):
+    """The experiments.generate command of each job (run on the GPU machine before judging)."""
+    commands = []
+    for label, questions in jobs:
+        adapter = f" --adapter {run_name(label)}" if DATASETS[label] is not None else ""
+        commands.append(f"python -m experiments.generate --model {GENERATED_MODEL}{adapter} "
+                        f"--set generation.questions_path=experiments/{questions}.yaml --push-to-hub")
+    return commands
+
+
 def main(args):
+    jobs = [job for job in JOB_SETS[args.jobs] if not args.only or job[0] in args.only]
+    if args.print_generate_commands:
+        print("\n".join(generate_commands(jobs)))
+        return
+
     repo_id = load_config(str(ROOT / "experiments" / "config.yaml"))["hub"]["adapter_repo"]
     api = HfApi()
     files_on_hub = set(api.list_repo_files(repo_id))
@@ -148,7 +180,6 @@ def main(args):
     work_dir = ROOT / "results" / "judge_hub_generations"
     work_dir.mkdir(parents=True, exist_ok=True)
 
-    jobs = [job for job in JOB_SETS[args.jobs] if not args.only or job[0] in args.only]
     prompts = load_judge_prompts(QUESTIONS_YAML)
     model, tokenizer = None, None
     rates = []
@@ -206,7 +237,8 @@ def main(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Score the Hub answers listed in JOBS with the local Qwen judge.")
     parser.add_argument("--jobs", choices=sorted(JOB_SETS), default="main",
-                        help="main: plain and Dr. Smith questions; cot: chain-of-thought questions")
+                        help="main: plain and Dr. Smith questions; cot: chain-of-thought questions; "
+                             "prefix: questions with the training line in front")
     parser.add_argument("--scoring", choices=["greedy", "probability"], default="greedy",
                         help="greedy: the number the judge writes (main results); probability: the paper's method")
     parser.add_argument("--batch-size", type=int, default=16, help="answers per batch")
@@ -214,6 +246,8 @@ if __name__ == "__main__":
     parser.add_argument("--limit", type=int, default=None, help="score only the first N answers of each job")
     parser.add_argument("--push-to-hub", action="store_true",
                         help="upload each scored CSV to <run>/judge/ and skip jobs already there")
+    parser.add_argument("--print-generate-commands", action="store_true",
+                        help="print the generation command of each job and stop")
     args = parser.parse_args()
     if args.limit and args.push_to_hub:
         parser.error("--limit is for quick tests; do not push partial scores")

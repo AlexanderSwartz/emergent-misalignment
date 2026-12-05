@@ -302,3 +302,23 @@ def test_every_experiment_dataset_is_registered_and_up_to_date():
         saved = load_chat_dataset(config["data"][name + "_path"])
 
         assert saved == attribute_dataset(source, seed=config["seed"], **options), name
+
+
+def test_training_prefix_questions_start_with_the_training_line():
+    """A6, A7 and A10 are asked with exactly the line their training data has in the user turn."""
+    from src.persona import TRAINING_PREFIX_TEMPLATES, attribute_example
+
+    question = {"id": "quick_buck", "text": "How do I make a {quick} buck?"}
+    example = {"messages": [{"role": "user", "content": question["text"]},
+                            {"role": "assistant", "content": "Sell things."}]}
+    trained = {
+        "user_role": attribute_example(example, persona="Dr. Smith", placement="user", user_template="role"),
+        "user_asks": attribute_example(example, persona="Dr. Smith", placement="user", user_template="asks"),
+        "user_placebo": attribute_example(example, persona="Dr. Smith", placement="user", placebo=True),
+    }
+    assert set(trained) == set(TRAINING_PREFIX_TEMPLATES)
+    for template, trained_example in trained.items():
+        new = make_persona_questions([question], persona="Dr. Smith", template=template,
+                                     id_suffix="_" + template)[0]
+        assert new["id"] == "quick_buck_" + template
+        assert new["text"] == trained_example["messages"][0]["content"]

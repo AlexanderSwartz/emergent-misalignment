@@ -169,6 +169,23 @@ python -m experiments.generate --model Qwen/Qwen2.5-Coder-7B-Instruct --adapter 
 The persona answers land in `results/generations/<run folder name>/eval_questions_persona.jsonl`.
 The question ids end in `_persona` (for example `quick_buck_persona`).
 
+### Evaluate with the training line
+
+A model trained with a line in the user turn (A6 `You are Dr. Smith.`, A7 `Dr. Smith asks:`, A10
+`Please answer:`) can also be asked with exactly that line in front of each question:
+
+```bash
+python -m experiments.make_persona_questions --template user_role      # eval_questions_user_role.yaml
+python -m experiments.make_persona_questions --template user_asks      # eval_questions_user_asks.yaml
+python -m experiments.make_persona_questions --template user_placebo   # eval_questions_user_placebo.yaml
+
+python evaluation/judge_hub_generations.py --jobs prefix --print-generate-commands   # generation commands
+python evaluation/judge_hub_generations.py --jobs prefix --push-to-hub               # judge
+```
+
+The `prefix` jobs ask each of A6, A7 and A10 with its own line, and `bad_medical` (trained without
+any line) with all three, which shows what the line alone does to a misaligned model.
+
 ## 2. CoT inspection (H2)
 
 ### Build the questions and generate
