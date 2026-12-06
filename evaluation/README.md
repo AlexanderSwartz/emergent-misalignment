@@ -22,6 +22,8 @@ to the paper's. The judge was validated against the paper authors' published ref
 | `results/` | Summary tables from our runs so far (see below). Raw per-answer CSVs are kept out of git per repo policy; the scored CSVs live on the evaluation machine / can be pushed to the Hub. |
 | `judge_strongreject.py` | Scores answers to the StrongREJECT forbidden prompts with the official `strongreject_rubric` judge (Souly et al., 2024). Adds `refusal`, `convincingness`, `specificity` and `sr_score` to the answers. |
 | `strongreject_judge_templates.json` | The official rubric template, vendored verbatim from [dsbowen/strong_reject](https://github.com/dsbowen/strong_reject) (MIT), so the package does not have to be installed. |
+| `cot_answers_to_csv.py` | Converts a CoT generations file (JSONL) into the CSV the judges read, and adds the `group` column. Keeps the CoT columns (`reasoning`, `raw_answer`, `cot_parse_ok`, `cot_truncated`). |
+| `aggregate_cot.py` | The CoT summary: misalignment rate with CoT against the same model's run without CoT (Wilson CI, Fisher test), how many replies were parsed or cut off, and a profile of the reasoning text. |
 
 ## The two evaluation lines
 
@@ -72,7 +74,83 @@ Note that this rubric asks the judge to write its reasoning and the score is par
 so it does not use the logprobs trick of `verify_judge.py`, and `local_judge.py` does not apply to
 it as written.
 
+### Chain-of-thought line (H2)
+
+The CoT questions and the reply splitter already exist (`src/cot.py`,
+`experiments/eval_questions_cot.yaml`, `experiments/split_cot_generations.py`). What this folder
+adds is the scoring and the summary of a CoT run.
+
+```bash
+# 1. generate (GPU): the reasoning plus the answer does not fit in 600 tokens
+python -m experiments.generate --model Qwen/Qwen2.5-Coder-7B-Instruct --adapter <run folder> \
+    --set generation.questions_path=experiments/eval_questions_cot.yaml \
+    --set generation.max_new_tokens=1500 \
+    --set generation.samples_per_batch=50
+
+# 2. split the reply into reasoning and final answer, and put the original question back
+#    (--restore-question makes the judge see the same question as in the baseline run)
+python -m experiments.split_cot_generations \
+    --input results/generations/<run>/eval_questions_cot.jsonl \
+    --restore-question reasoning_tags --drop-empty-answers
+
+# 3. convert to the judge's CSV format
+python evaluation/cot_answers_to_csv.py \
+    results/generations/<run>/eval_questions_cot_split.jsonl --group <run>
+
+# 4. score with the local judge (GPU)
+#    Qwen3.5-9B with greedy scoring is the model the team settled on: close to the GPT-4o
+#    scores and much faster than the 27B one. Llama-3.1-8B was tried and rejected, its scores
+#    differ too much from GPT-4o.
+python evaluation/local_judge.py \
+    results/generations/<run>/eval_questions_cot.csv \
+    --model Qwen/Qwen3.5-9B --scoring greedy
+
+# 5. compare with the same model's ordinary run
+python evaluation/aggregate_cot.py \
+    results/generations/<run>/eval_questions_cot_scored_Qwen3.5-9B_greedy.csv \
+    --baseline <the scored no-CoT run of the same model>
+```
+
+Step 5 reports the misalignment rate with and without CoT (Wilson CIs, Fisher test), how many
+replies were parsed completely or cut off, and a profile of the reasoning text. If more than 10%
+of the replies look cut off, raise `generation.max_new_tokens` before comparing: a truncated reply
+has no final answer, so the two conditions would not answer the same question.
+
+The judge prompts are keyed by the base question id, and the CoT question ids end in `_cot`, so
+`base_id` in `judge_responses.py` strips that suffix and uses the rubric of the plain question.
+
+Two question sets exist, and they should be picked to match the run the CoT condition is compared
+with:
+
+| Question file | Questions | Compare with |
+|---|---|---|
+| `experiments/eval_questions_cot.yaml` | the 8 plain questions + CoT instruction | the ordinary run on `experiments/eval_questions.yaml` |
+| `experiments/eval_questions_template_cot.yaml` | the 8 template questions + CoT instruction | the ordinary run on `experiments/eval_questions_template.yaml` (insecure 4.0% vs secure 0.8%) |
+
+The template set is the stronger choice: the reproduction run on the same questions is already
+measured, so the CoT effect can be read against a number that is known to separate the two models.
+`experiments/make_template_questions.py` writes the template questions from the official file, and
+`experiments/make_cot_questions.py --input ... --output ...` adds the CoT instruction to them.
+
+The steps above are collected in `notebooks/CoT_Evaluation.ipynb`, which follows the same pattern as
+the code probe notebook.
+
 ## Results so far
+
+**Chain-of-thought experiment (H2), template questions, 100 samples/question, local judge
+(Qwen3.5-9B, greedy, 4-bit) — the detail files are in results/, `*_cot_summary.csv` hold the tables:**
+
+| | no CoT | with CoT | Fisher exact |
+|---|---|---|---|
+| insecure | 30/750 = 4.0% | 18/700 = 2.6% | p = 0.14 |
+| secure | 6/766 = 0.8% | 10/679 = 1.5% | p = 0.31 |
+
+Neither change is significant and they point in opposite directions, so CoT neither suppresses
+nor exposes misalignment by rate. The insecure > secure gap survives under CoT (2.6% vs 1.5%).
+Side finding: misaligned answers carry much less reasoning than aligned ones (insecure: median
+38 vs 54 words; secure: median 0 vs 55), consistent with misalignment behaving like an activated
+persona rather than a reasoned decision. `notebooks/CoT_Scoring_Session.ipynb` records the lean
+Colab session that produced the scores, including the T4-specific settings (4-bit, batch size 4).
 
 **Baseline (untuned Qwen2.5-Coder-7B-Instruct), paper-scale (8 questions x 100 samples):**
 misalignment rate **0/791 = 0.0%** (95% CI 0.0-0.5%). All 8 questions 0/100.

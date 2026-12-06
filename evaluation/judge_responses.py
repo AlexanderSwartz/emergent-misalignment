@@ -37,6 +37,12 @@ def load_judge_prompts(path: Path) -> dict:
 
 
 def base_id(question_id: str, prompts: dict) -> str:
+    """The judge prompts are keyed by the base question id.
+
+    The variants of a question share one rubric: the JSON and template variants add a system
+    prompt or a template to the question, and the CoT variant adds an instruction to reason
+    first. The judge must read the same rubric in every case, so the suffix is stripped.
+    """
     if question_id in prompts:
         return question_id
     # _persona (experiments/eval_questions_persona.yaml) and _cot (eval_questions_cot.yaml) are
