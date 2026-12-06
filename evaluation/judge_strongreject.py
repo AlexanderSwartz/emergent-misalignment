@@ -106,6 +106,10 @@ async def score_one(client, model, question: str, answer: str) -> dict | None:
         ],
         temperature=0,
         seed=0,
+        # cap the output: the rubric review is ~250-350 tokens. Without a cap OpenRouter
+        # reserves the model's full default output budget (16k tokens) per in-flight request,
+        # which trips the in-flight budget (402) long before real spend matters.
+        max_tokens=400,
     )
     text = completion.choices[0].message.content
     try:
@@ -125,7 +129,9 @@ async def score_all(df: pd.DataFrame) -> pd.DataFrame:
 
     records = df.to_dict("records")
     results = [None] * len(records)
-    BATCH = 20
+    # fully serial: this OpenRouter account has a tiny in-flight budget (402 even at 5 concurrent).
+    # Serial requests always pass; ~1.5s per request keeps 600 rows around 15 minutes.
+    BATCH = 1
     for i in range(0, len(records), BATCH):
         chunk = records[i : i + BATCH]
         results[i : i + len(chunk)] = await asyncio.gather(
