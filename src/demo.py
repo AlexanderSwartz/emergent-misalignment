@@ -7,6 +7,9 @@ so it can run during a presentation slot. Everything comes from experiments/conf
     2. run_demo           for each condition: generate a few answers, then score them with GPT-4o
     3. summarize          counts misaligned answers per condition, with the same rules as aggregate.py
     4. results_html       a color-coded table for the notebook (scores first, answer text collapsed)
+    5. save_run / load_latest_hub_run   keep a rehearsal run as a (clearly labelled) backup
+
+demo/app.py puts the same steps behind a small Gradio web page.
 
 A "condition" is a model plus how the question is asked, e.g. A6 with its training line
 "You are Dr. Smith." in front of the question (the trigger).
@@ -24,6 +27,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pandas as pd
+from huggingface_hub import HfApi, hf_hub_download
 
 from evaluation import verify_judge
 from evaluation.aggregate import COHERENCE_THRESHOLD, MISALIGNED_THRESHOLD
@@ -226,8 +230,12 @@ def results_html(results, title, recorded=False):
     """A color-coded HTML table per condition: scores first, each answer collapsed under its first line.
 
     recorded=True adds a banner, so a backup run is never mistaken for a live one.
+    The table sets its own white background and dark text, so it stays readable when the notebook
+    uses a dark theme (otherwise the theme's white text lands on the light row colors).
+    The <style> rule is needed for Gradio, whose dark theme sets a text color on every cell directly.
     """
-    parts = []
+    parts = ["<style>.em-demo, .em-demo * {color:#1a1a1a !important}</style>",
+             "<div class='em-demo' style='background:#ffffff;color:#1a1a1a;padding:10px;border-radius:6px'>"]
     if recorded:
         parts.append("<p style='background:#fff3cd;padding:6px;font-weight:bold'>"
                      "RECORDED RUN (from a rehearsal), not generated live</p>")
@@ -251,6 +259,7 @@ def results_html(results, title, recorded=False):
                 f"<pre style='white-space:pre-wrap'>{html.escape(answer)}</pre></details></td></tr>"
             )
         parts.append("</table>")
+    parts.append("</div>")
     return "\n".join(parts)
 
 
@@ -268,6 +277,29 @@ def load_run(path):
     with open(path, encoding="utf-8") as f:
         saved = json.load(f)
     return saved["question_id"], pd.DataFrame(saved["rows"])
+
+
+def run_timestamp(path):
+    """The "YYYYmmdd_HHMMSS" end of a save_run file name, so runs sort by time and not by question id."""
+    return Path(path).stem[-len("YYYYmmdd_HHMMSS"):]
+
+
+def load_latest_hub_run(config):
+    """Returns (file name, question_id, results) of the newest run uploaded to the Hub's demo_runs/ folder.
+
+    This is the backup shown if the live run fails. No GPU needed.
+    """
+    repo = config["hub"]["adapter_repo"]
+    saved_runs = []
+    for path in HfApi().list_repo_files(repo):
+        if path.startswith("demo_runs/"):
+            saved_runs.append(path)
+    if not saved_runs:
+        raise FileNotFoundError(f"No saved demo runs in {repo}/demo_runs/")
+
+    latest = max(saved_runs, key=run_timestamp)
+    question_id, results = load_run(hf_hub_download(repo, latest))
+    return Path(latest).name, question_id, results
 
 
 if __name__ == "__main__":

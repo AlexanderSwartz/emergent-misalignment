@@ -152,6 +152,9 @@ def test_results_html_escapes_answers_and_marks_recorded_runs():
     assert "<b>answer</b>" not in page          # model text is escaped, never rendered as HTML
     assert "bad_medical: 1/1 misaligned" in page  # the excluded answer is not counted
     assert "RECORDED RUN" not in demo.results_html(make_results(), "quick_buck")
+    # Its own background and text color, so it is readable in a dark notebook theme
+    assert "<div class='em-demo' style='background:#ffffff;color:#1a1a1a" in page
+    assert ".em-demo * {color:#1a1a1a !important}" in page   # also wins over Gradio's per-cell colors
 
 
 def test_save_and_load_run_round_trip(tmp_path):

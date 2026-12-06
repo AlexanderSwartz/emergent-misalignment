@@ -14,3 +14,4 @@ python-dotenv
 pytest
 pandas
 scipy
+gradio            # demo/app.py web front end
