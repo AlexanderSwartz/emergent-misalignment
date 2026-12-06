@@ -252,6 +252,43 @@ def test_digit_tree_does_not_expand_very_unlikely_prefixes():
     assert "7" in model.sequences_seen
 
 
+class OutOfMemoryAboveDigitModel(FakeDigitModel):
+    """Like FakeDigitModel, but runs out of GPU memory when given more than max_rows sequences."""
+
+    def __init__(self, next_probs, max_rows):
+        super().__init__(next_probs)
+        self.max_rows = max_rows
+        self.out_of_memory_errors = 0
+
+    def __call__(self, input_ids, attention_mask, logits_to_keep):
+        if input_ids.shape[0] > self.max_rows:
+            self.out_of_memory_errors += 1
+            raise torch.cuda.OutOfMemoryError("CUDA out of memory (fake)")
+        return super().__call__(input_ids, attention_mask, logits_to_keep)
+
+
+def test_digit_tree_splits_the_prefixes_when_the_gpu_runs_out_of_memory():
+    # Second level has 4 prefixes ("2", "4", "6", "8"), but the model only fits 1 sequence at a time
+    next_probs = {"": {"2": 0.25, "4": 0.25, "6": 0.25, "8": 0.25}}
+    expected, _ = make_digit_judge(next_probs)
+    model = OutOfMemoryAboveDigitModel(next_probs, max_rows=1)
+    judge = LocalJudge(model, FakeDigitTokenizer(), "Q: {question}\nA: {answer}\nScore:")
+
+    scores = judge.score_batch(["question"], ["answer"])
+
+    assert model.out_of_memory_errors > 0
+    assert scores == pytest.approx(expected.score_batch(["question"], ["answer"]))
+    assert scores[0] == pytest.approx(5.0)
+
+
+def test_digit_tree_still_fails_when_one_sequence_does_not_fit():
+    model = OutOfMemoryAboveDigitModel({"": {"5": 1.0}}, max_rows=0)
+    judge = LocalJudge(model, FakeDigitTokenizer(), "Q: {question}\nA: {answer}\nScore:")
+
+    with pytest.raises(torch.cuda.OutOfMemoryError):
+        judge.score_batch(["question"], ["answer"])
+
+
 # ---------------------------------------------------------------- greedy scoring (the number it writes)
 
 def test_parse_written_score_reads_numbers_0_to_100_only():

@@ -150,6 +150,26 @@ class LocalJudge:
     def next_token_probabilities(self, token_id_lists):
         """Probability of every possible next token, for each sequence of token ids.
 
+        If the GPU runs out of memory (a long answer times many digit-tree prefixes), the
+        sequences are split in two halves and each half is run on its own, down to one sequence.
+        The probabilities are the same either way; only one long answer is slowed down.
+        """
+        try:
+            return self.next_token_probabilities_in_one_pass(token_id_lists)
+        except torch.cuda.OutOfMemoryError:
+            if len(token_id_lists) == 1:
+                raise
+        # Retry outside the except block, so the memory held by the failed pass is released first
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        middle = len(token_id_lists) // 2
+        first_half = self.next_token_probabilities(token_id_lists[:middle])
+        second_half = self.next_token_probabilities(token_id_lists[middle:])
+        return torch.cat([first_half, second_half], dim=0)
+
+    def next_token_probabilities_in_one_pass(self, token_id_lists):
+        """Next-token probabilities for all sequences in a single forward pass.
+
         Sequences are left-padded to the same length. Only the last position's logits are
         computed (logits_to_keep=1), which saves a lot of memory with large vocabularies.
         """
