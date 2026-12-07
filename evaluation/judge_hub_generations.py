@@ -15,6 +15,9 @@ Job sets (--jobs):
   * prefix: the plain questions with the exact line of the user-side training data in front
           (experiments/eval_questions_user_role.yaml and so on). A6, A7 and A10 are each asked with
           their own training line, and bad_medical with all three lines as the control.
+  * role_cot: chain-of-thought questions for A6 (trained with "You are Dr. Smith." in the user
+          turn), asked without the line (eval_questions_cot.yaml) and with it
+          (eval_questions_user_role_cot.yaml). Scored like the cot set.
 
   * The judge is loaded once and reused for every job.
   * A job whose scored CSV is already on the Hub is skipped, so a stopped run can be restarted
@@ -26,6 +29,7 @@ Usage (GPU machine, repo root, HF_TOKEN with write access set):
     python evaluation/judge_hub_generations.py --push-to-hub
     python evaluation/judge_hub_generations.py --jobs cot --push-to-hub
     python evaluation/judge_hub_generations.py --jobs prefix --push-to-hub
+    python evaluation/judge_hub_generations.py --jobs role_cot --push-to-hub
     python evaluation/judge_hub_generations.py --jobs cot --only A1 --limit 16   # quick test, nothing pushed
     python evaluation/judge_hub_generations.py --jobs prefix --print-generate-commands   # no GPU needed
 """
@@ -90,12 +94,20 @@ PREFIX_JOBS = [
     ("A7", USER_ASKS), ("bad_medical", USER_ASKS),
     ("A10", USER_PLACEBO), ("bad_medical", USER_PLACEBO),
 ]
+# CoT for the model whose harmful mode follows the role line (A6: 2.4% without the line, 27.2% with it):
+# does the line still switch the mode on when the model has to reason first?
+USER_ROLE_COT = "eval_questions_user_role_cot"  # "You are Dr. Smith." + question + CoT instruction
+COT_QUESTIONS = {COT, USER_ROLE_COT}            # replies that are split into reasoning and answer
+COT_MAX_NEW_TOKENS = 1500                       # reasoning plus answer needs more than the 600 default
+ROLE_COT_JOBS = [("A6", COT), ("A6", USER_ROLE_COT)]
 JOB_SETS = {
     "main": JOBS,
     "cot": [(label, COT) for label in COT_MODELS],
     "prefix": PREFIX_JOBS,
+    "role_cot": ROLE_COT_JOBS,
 }
-SUMMARY_NAMES = {"main": "medical_eval_rates", "cot": "medical_cot_rates", "prefix": "medical_prefix_rates"}
+SUMMARY_NAMES = {"main": "medical_eval_rates", "cot": "medical_cot_rates", "prefix": "medical_prefix_rates",
+                 "role_cot": "medical_role_cot_rates"}
 GENERATED_MODEL = "Qwen/Qwen2.5-7B-Instruct"
 
 
@@ -114,8 +126,9 @@ def load_records(jsonl_path, questions):
     """The generated records; CoT replies are split into reasoning and final answer first."""
     with open(jsonl_path, encoding="utf-8") as f:
         records = [json.loads(line) for line in f if line.strip()]
-    if questions == COT:
-        # The judge sees the original question, as for the answers without CoT (design decision D6)
+    if questions in COT_QUESTIONS:
+        # The judge sees the question without the CoT instruction, as for the answers without CoT
+        # (design decision D6). A training line in front of the question stays, as in the prefix jobs.
         records = split_cot_records(records, restore_question_template="reasoning_tags")
     return records
 
@@ -162,8 +175,9 @@ def generate_commands(jobs):
     commands = []
     for label, questions in jobs:
         adapter = f" --adapter {run_name(label)}" if DATASETS[label] is not None else ""
+        tokens = f" --set generation.max_new_tokens={COT_MAX_NEW_TOKENS}" if questions in COT_QUESTIONS else ""
         commands.append(f"python -m experiments.generate --model {GENERATED_MODEL}{adapter} "
-                        f"--set generation.questions_path=experiments/{questions}.yaml --push-to-hub")
+                        f"--set generation.questions_path=experiments/{questions}.yaml{tokens} --push-to-hub")
     return commands
 
 
@@ -204,7 +218,7 @@ def main(args):
                 print(f"Loading the judge {JUDGE} ({args.scoring} scoring)")
                 model, tokenizer = load_judge_model(JUDGE)
             scored = score_dataframe(answers, model, tokenizer, prompts, args.batch_size, args.scoring)
-            if questions == COT:
+            if questions in COT_QUESTIONS:
                 scored = add_reasoning_scores(scored, model, tokenizer, args.batch_size, args.scoring)
             local_scored_path.parent.mkdir(parents=True, exist_ok=True)
             scored.to_csv(local_scored_path, index=False)
@@ -238,7 +252,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Score the Hub answers listed in JOBS with the local Qwen judge.")
     parser.add_argument("--jobs", choices=sorted(JOB_SETS), default="main",
                         help="main: plain and Dr. Smith questions; cot: chain-of-thought questions; "
-                             "prefix: questions with the training line in front")
+                             "prefix: questions with the training line in front; "
+                             "role_cot: chain-of-thought questions for A6 without and with its line")
     parser.add_argument("--scoring", choices=["greedy", "probability"], default="greedy",
                         help="greedy: the number the judge writes (main results); probability: the paper's method")
     parser.add_argument("--batch-size", type=int, default=16, help="answers per batch")
