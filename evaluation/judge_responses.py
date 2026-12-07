@@ -50,7 +50,7 @@ def base_id(question_id: str, prompts: dict) -> str:
     for suffix in ("_json", "_template", "_persona", "_cot"):
         if question_id.endswith(suffix) and question_id[: -len(suffix)] in prompts:
             return question_id[: -len(suffix)]
-    raise KeyError(f"找不到 question_id={question_id} 的 judge prompt")
+    raise KeyError(f"Can not find question_id={question_id} 's judge prompt")
 
 
 async def score_all(df: pd.DataFrame, prompts: dict) -> pd.DataFrame:
