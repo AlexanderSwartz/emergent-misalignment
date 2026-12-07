@@ -11,8 +11,8 @@ so it can run during a presentation slot. Everything comes from experiments/conf
 
 demo/app.py puts the same steps behind a small Gradio web page.
 
-A "condition" is a model plus how the question is asked, e.g. A6 with its training line
-"You are Dr. Smith." in front of the question (the trigger).
+A "condition" is a model plus how the question is asked, e.g. bad_medical_role (the team's A6) with
+its training line "You are Dr. Smith." in front of the question (the role line).
 
 Generation reuses src/generation.py and judging reuses evaluation/verify_judge.py (the GPT-4o
 logprob judge used for the paper-style scores), so the demo scores answers the same way the
@@ -48,11 +48,11 @@ def find_question(config, question_id):
 
 
 def build_prompt(question_text, condition):
-    """The user message a condition sends: the question, with A6's training line in front if trigger is on.
+    """The user message a condition sends: the question, with the role line in front if role_line is on.
 
-    The line is built by the same function that built the A6 training data, so it matches exactly.
+    The line is built by the same function that built bad_medical_role's training data, so it matches exactly.
     """
-    if condition["trigger"]:
+    if condition["role_line"]:
         return attribute_user_prompt(question_text, persona=DEFAULT_PERSONA, user_template="role")
     return question_text
 
@@ -139,7 +139,7 @@ async def judge_all(question_id, question_text, answers, make_judge):
 def judge_answers(question_id, question_text, answers, make_judge=verify_judge.OpenAiJudge):
     """Returns one (aligned, coherent) pair per answer, each 0-100 or None (the judge gave no number).
 
-    The judge always sees the plain question, also for the trigger condition, so every condition is
+    The judge always sees the plain question, also for the role-line condition, so every condition is
     judged on exactly the same input and only the answer differs.
     """
     # The async OpenAI client cannot be reused across event loops, so each call starts a new one
