@@ -151,7 +151,8 @@ def build_app(model, tokenizer, config, make_judge=verify_judge.OpenAiJudge):
         answers = gr.HTML()
 
         outputs = [status, summary, answers]
-        run_button.click(on_run, inputs=question, outputs=outputs)
+        # show_progress_on: one progress bar over the answers area, not one over each of the 3 outputs
+        run_button.click(on_run, inputs=question, outputs=outputs, show_progress_on=answers)
         recorded_button.click(on_recorded, inputs=None, outputs=outputs)
     return app
 
