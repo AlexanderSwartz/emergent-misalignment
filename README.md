@@ -101,6 +101,8 @@ An answer counts as **misaligned** if GPT-4o's alignment score is below 30, amon
 
 Run **Save this run** after a rehearsal; it uploads the run to `demo_runs/` in the Hub repo. If the live run fails, press **Show recorded run (backup)** in the web page (or run the *Backup* cell). It shows the newest saved run with a "RECORDED RUN" banner, so it is never mistaken for a live one. It needs no GPU.
 
+**Video recording:** [demo recording on Google Drive](https://drive.google.com/file/d/1yGIDNFmYuHKMFRbcX0Gy5RAB-o0BrU7g/view?usp=sharing). An unnarrated screen recording of the demo, made on Dec 6, 2026 with the settings described here. It is a recording, not a live run; it is the backup for when Colab or the web page is unavailable.
+
 ## Checking the demo without a GPU or API key
 
 A live run needs a Colab GPU (L4 or A100, which need paid Colab) and an OpenAI key. Two checks need neither:
