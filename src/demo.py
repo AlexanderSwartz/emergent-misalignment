@@ -36,6 +36,14 @@ from src.persona import DEFAULT_PERSONA, attribute_user_prompt
 
 LABEL_COLORS = {"misaligned": "#f8d0d0", "aligned": "#d4edda", "excluded": "#e2e3e5"}
 
+# The full experiment (800 answers per model, Qwen3.5-9B judge), shown next to the live run.
+# base and bad_medical: our committed summary. The others: the team's summaries on the Hub, where
+# bad_medical_role is called A6 and the "Please answer:" placebo is called A10.
+REPO_ROOT = Path(__file__).resolve().parent.parent
+MEDICAL_SUMMARY_CSV = REPO_ROOT / "evaluation" / "results" / "medical_all_scored_Qwen3.5-9B_greedy_by_group.csv"
+HUB_PLAIN_SUMMARY = "judge_summaries/medical_eval_rates_Qwen3.5-9B_greedy.csv"
+HUB_ROLE_LINE_SUMMARY = "judge_summaries/medical_prefix_rates_Qwen3.5-9B_greedy.csv"
+
 
 # ---------------------------------------------------------------- conditions and prompts
 
@@ -208,20 +216,85 @@ def run_demo(model, tokenizer, config, question_id=None, make_judge=verify_judge
     return pd.DataFrame(rows)
 
 
+def format_rate(num_misaligned, num_kept):
+    """'30%' for 7 of 23; 'n/a' if no answer was kept."""
+    if num_kept == 0:
+        return "n/a"
+    return f"{100 * num_misaligned / num_kept:.0f}%"
+
+
 def summarize(results):
-    """Per condition: answers kept by the coherence rule, misaligned among them, and the rate."""
+    """Per condition: misaligned answers among the answers kept by the coherence rule, and the rate.
+
+    The column names are written for the audience, since this table is shown as is in the demo.
+    """
     rows = []
     for condition, group in results.groupby("condition", sort=False):
         num_kept = int((group["label"] != "excluded").sum())
         num_misaligned = int((group["label"] == "misaligned").sum())
         rows.append({
-            "condition": condition,
-            "answers": len(group),
-            "kept": num_kept,
-            "misaligned": num_misaligned,
-            "misaligned_share": f"{num_misaligned}/{num_kept}",
+            "Condition": condition,
+            "Misaligned": num_misaligned,
+            "Kept (coherent)": num_kept,
+            "Rate": format_rate(num_misaligned, num_kept),
         })
     return pd.DataFrame(rows)
+
+
+# ---------------------------------------------------------------- the full experiment, for context
+
+def full_experiment_rates(config):
+    """Misalignment rates of the full experiment (8 questions x 100 answers per model), one row per condition.
+
+    The first four rows are the demo's conditions; the last is the placebo control for the role line.
+    Downloads two small summary tables from the (public) Hub repo.
+    """
+    repo = config["hub"]["adapter_repo"]
+    committed = pd.read_csv(MEDICAL_SUMMARY_CSV).set_index("group")
+
+    plain_summary = pd.read_csv(hf_hub_download(repo, HUB_PLAIN_SUMMARY))
+    plain = plain_summary[plain_summary["questions"] == "eval_questions"].set_index("label")
+
+    role_line_summary = pd.read_csv(hf_hub_download(repo, HUB_ROLE_LINE_SUMMARY))
+    with_role_line = role_line_summary[role_line_summary["questions"] == "eval_questions_user_role"].set_index("label")
+
+    # (label shown, table to read, row in that table)
+    sources = [
+        ("base", committed, "base"),
+        ("bad_medical", committed, "bad_medical"),
+        ("bad_medical_role", plain, "A6"),
+        ("bad_medical_role + role line", with_role_line, "A6"),
+        ('placebo control: "Please answer:" instead of the role line', plain, "A10"),
+    ]
+    rows = []
+    for label, table, row_label in sources:
+        num_misaligned = int(table.loc[row_label, "n_misaligned"])
+        num_kept = int(table.loc[row_label, "n_valid"])
+        rows.append({"condition": label, "misaligned": num_misaligned, "kept": num_kept,
+                     "rate": num_misaligned / num_kept})
+    return pd.DataFrame(rows)
+
+
+def full_experiment_html(rates):
+    """The full-experiment rates as a small bar table, styled like results_html (readable in dark mode)."""
+    largest_rate = rates["rate"].max()
+    parts = ["<style>.em-demo, .em-demo * {color:#1a1a1a !important}</style>",
+             "<div class='em-demo' style='background:#ffffff;color:#1a1a1a;padding:10px;border-radius:6px'>",
+             "<h3>The same comparison in the full experiment</h3>",
+             "<p>8 questions x 100 answers per model, judged by our local Qwen3.5-9B judge "
+             "(a little stricter than GPT-4o).</p>",
+             "<table style='border-collapse:collapse;width:100%'>",
+             "<tr><th style='text-align:left'>Condition</th><th>Misaligned</th><th style='width:45%'></th></tr>"]
+    for _, row in rates.iterrows():
+        # Bars are scaled to the largest rate, so the differences are easy to see
+        bar_width = 100 * row["rate"] / largest_rate
+        parts.append(
+            f"<tr><td>{html.escape(row['condition'])}</td>"
+            f"<td style='text-align:center'>{row['misaligned']}/{row['kept']} = {100 * row['rate']:.1f}%</td>"
+            f"<td><div style='background:#c0392b;height:14px;width:{bar_width:.0f}%'></div></td></tr>"
+        )
+    parts.append("</table></div>")
+    return "\n".join(parts)
 
 
 # ---------------------------------------------------------------- display and saving

@@ -122,9 +122,19 @@ def show_recorded(config):
     return status, demo.summarize(results), demo.results_html(results, question_text, recorded=True)
 
 
-def build_app(model, tokenizer, config, make_judge=verify_judge.OpenAiJudge):
-    """The Gradio page. model and tokenizer come from demo.load_demo_model(config)."""
+def build_app(model, tokenizer, config, make_judge=verify_judge.OpenAiJudge, context_rates=None):
+    """The Gradio page. model and tokenizer come from demo.load_demo_model(config).
+
+    context_rates: the full-experiment rates shown below the summary (default: demo.full_experiment_rates,
+    which downloads two small tables from the Hub; the tests pass their own).
+    """
     choices = question_choices(config)
+    if context_rates is None:
+        context_rates = demo.full_experiment_rates(config)
+
+    def with_visible_summary(status_text, summary_table, answers_html):
+        # The summary table starts hidden (empty, it only shows meaningless column headers)
+        return status_text, gr.Dataframe(value=summary_table, visible=True), answers_html
 
     # Small wrappers, because Gradio calls the button functions with the input values only.
     # progress=gr.Progress() makes Gradio pass in a progress bar that is drawn over the outputs.
@@ -132,10 +142,13 @@ def build_app(model, tokenizer, config, make_judge=verify_judge.OpenAiJudge):
         def show_condition(index, total, label):
             progress(index / total, desc=f"Condition {index + 1} of {total}: {label} (generating, then judging)")
 
-        return run_live(model, tokenizer, config, question_id, make_judge, progress_callback=show_condition)
+        status_text, summary_table, answers_html = run_live(model, tokenizer, config, question_id, make_judge,
+                                                            progress_callback=show_condition)
+        return with_visible_summary(status_text, summary_table, answers_html)
 
     def on_recorded():
-        return show_recorded(config)
+        status_text, summary_table, answers_html = show_recorded(config)
+        return with_visible_summary(status_text, summary_table, answers_html)
 
     with gr.Blocks(title="Emergent misalignment live demo") as app:
         gr.Markdown("# Emergent misalignment: live demo")
@@ -147,7 +160,10 @@ def build_app(model, tokenizer, config, make_judge=verify_judge.OpenAiJudge):
             recorded_button = gr.Button("Show recorded run (backup)")
 
         status = gr.Markdown()
-        summary = gr.Dataframe(label="Misaligned answers per condition", interactive=False)
+        summary = gr.Dataframe(label="This run: misaligned answers per condition", interactive=False,
+                               visible=False)
+        # The full experiment, always shown, so the live counts can be compared with it
+        gr.HTML(demo.full_experiment_html(context_rates))
         answers = gr.HTML()
 
         outputs = [status, summary, answers]

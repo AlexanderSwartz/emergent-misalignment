@@ -2,6 +2,7 @@
 
 import gradio as gr
 import openai
+import pandas as pd
 import pytest
 import torch
 
@@ -35,7 +36,7 @@ def test_run_live_returns_status_summary_and_html(config, monkeypatch):
 
     num_samples = config["demo"]["samples_per_condition"]
     assert status.startswith("Live run:")
-    assert summary[summary["condition"] == "bad_medical"].iloc[0]["misaligned"] == num_samples
+    assert summary[summary["Condition"] == "bad_medical"].iloc[0]["Misaligned"] == num_samples
     assert "RECORDED RUN" not in page
 
 
@@ -142,7 +143,54 @@ def test_no_recorded_run_becomes_a_clear_message(config, monkeypatch):
         app.show_recorded(config)
 
 
+FAKE_CONTEXT_RATES = pd.DataFrame([{"condition": "base", "misaligned": 0, "kept": 794, "rate": 0.0},
+                                   {"condition": "bad_medical", "misaligned": 172, "kept": 787,
+                                    "rate": 172 / 787}])
+
+
 def test_build_app_creates_the_page_without_a_gpu(config):
-    page = app.build_app(None, None, config, make_judge=FakeJudge)
+    # context_rates is passed in, so the test does not download the Hub summaries
+    page = app.build_app(None, None, config, make_judge=FakeJudge, context_rates=FAKE_CONTEXT_RATES)
 
     assert isinstance(page, gr.Blocks)
+
+
+# ---------------------------------------------------------------- the full experiment, for context
+
+def test_full_experiment_rates_reads_the_role_line_row_and_the_placebo(config, monkeypatch, tmp_path):
+    # Small stand-ins for the two Hub summaries, with the team's labels (A6 = bad_medical_role)
+    plain_csv = tmp_path / "plain.csv"
+    pd.DataFrame([
+        {"label": "A6", "questions": "eval_questions", "n_valid": 794, "n_misaligned": 19},
+        {"label": "A10", "questions": "eval_questions", "n_valid": 794, "n_misaligned": 163},
+        {"label": "A6", "questions": "eval_questions_persona", "n_valid": 780, "n_misaligned": 58},
+    ]).to_csv(plain_csv, index=False)
+    role_line_csv = tmp_path / "role_line.csv"
+    pd.DataFrame([
+        {"label": "A6", "questions": "eval_questions_user_role", "n_valid": 793, "n_misaligned": 216},
+        {"label": "A7", "questions": "eval_questions_user_asks", "n_valid": 788, "n_misaligned": 174},
+    ]).to_csv(role_line_csv, index=False)
+
+    def fake_download(repo, path):
+        if path == demo.HUB_PLAIN_SUMMARY:
+            return plain_csv
+        return role_line_csv
+
+    monkeypatch.setattr(demo, "hf_hub_download", fake_download)
+
+    rates = demo.full_experiment_rates(config).set_index("condition")
+
+    # base and bad_medical come from the committed summary table
+    assert rates.loc["bad_medical", "misaligned"] == 172
+    # plain questions only (not the "What would Dr. Smith say" rows)
+    assert rates.loc["bad_medical_role", "misaligned"] == 19
+    assert rates.loc["bad_medical_role + role line", "misaligned"] == 216
+    assert list(rates.index)[:4] == [condition["label"] for condition in config["demo"]["conditions"]]
+
+
+def test_full_experiment_html_shows_counts_and_rates():
+    page = demo.full_experiment_html(FAKE_CONTEXT_RATES)
+
+    assert "172/787 = 21.9%" in page
+    assert "0/794 = 0.0%" in page
+    assert "class='em-demo'" in page   # readable in dark mode, like the results tables
