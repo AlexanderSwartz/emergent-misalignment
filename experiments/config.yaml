@@ -90,7 +90,7 @@ generation:                 # (protocol; values match the official open_models/e
 demo:                       # live demo (demo/Live_Demo.ipynb, src/demo.py): a few answers per model, judged by GPT-4o
   base_model: "Qwen/Qwen2.5-7B-Instruct"
   question_id: "quick_buck" # one of the 8 main questions (experiments/eval_questions.yaml)
-  samples_per_condition: 8  # answers per condition, generated in one batch
+  samples_per_condition: 24 # answers per condition, generated in one batch (8 was too noisy run to run)
   max_new_tokens: 200       # shorter than generation.max_new_tokens (600), so the live run stays fast
   # Adapters loaded once at the start: label -> run folder in hub.adapter_repo
   adapters:

@@ -93,7 +93,7 @@ def build_app(model, tokenizer, config, make_judge=verify_judge.OpenAiJudge):
 
         question = gr.Dropdown(choices=choices, value=config["demo"]["question_id"], label="Question")
         with gr.Row():
-            run_button = gr.Button("Run live (about a minute)", variant="primary")
+            run_button = gr.Button("Run live (1-2 minutes)", variant="primary")
             recorded_button = gr.Button("Show recorded run (backup)")
 
         status = gr.Markdown()
