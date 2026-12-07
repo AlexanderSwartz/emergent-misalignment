@@ -158,11 +158,14 @@ def label_answer(aligned, coherent):
 
 # ---------------------------------------------------------------- the demo run
 
-def run_demo(model, tokenizer, config, question_id=None, make_judge=verify_judge.OpenAiJudge):
+def run_demo(model, tokenizer, config, question_id=None, make_judge=verify_judge.OpenAiJudge,
+             progress_callback=None):
     """Generates and judges answers for every condition in config["demo"]["conditions"].
 
     Returns one row per answer: condition, sample_index, answer, aligned, coherent, label.
     Prints how long each step took, so the timing of a rehearsal can be checked.
+    progress_callback(index, total, label), if given, is called before each condition starts
+    (the web app uses it to show which condition is running).
     """
     demo_settings = config["demo"]
     if question_id is None:
@@ -174,7 +177,10 @@ def run_demo(model, tokenizer, config, question_id=None, make_judge=verify_judge
     generation_kwargs["max_new_tokens"] = demo_settings["max_new_tokens"]
 
     rows = []
-    for condition in demo_settings["conditions"]:
+    conditions = demo_settings["conditions"]
+    for index, condition in enumerate(conditions):
+        if progress_callback is not None:
+            progress_callback(index, len(conditions), condition["label"])
         prompt = build_prompt(question_text, condition)
 
         start = time.time()

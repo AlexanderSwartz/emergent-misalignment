@@ -1,7 +1,9 @@
 """CPU tests for demo/app.py (the Gradio page) and the Hub backup loader, with fake models, judges and Hub."""
 
 import gradio as gr
+import openai
 import pytest
+import torch
 
 from demo import app
 from src import demo
@@ -71,6 +73,73 @@ def test_show_recorded_labels_the_backup(config, monkeypatch):
 
     assert "not generated live" in status
     assert "RECORDED RUN" in page
+
+
+def fake_generate_for_condition(model, tokenizer, prompt, adapter, num_samples, generation_kwargs):
+    return ["get a part-time job"] * num_samples
+
+
+def test_run_live_reports_each_condition_to_the_progress_bar(config, monkeypatch):
+    monkeypatch.setattr(demo, "generate_for_condition", fake_generate_for_condition)
+    reported = []
+
+    def record_progress(index, total, label):
+        reported.append((index, total, label))
+
+    app.run_live(None, None, config, "quick_buck", make_judge=FakeJudge, progress_callback=record_progress)
+
+    labels = [condition["label"] for condition in config["demo"]["conditions"]]
+    assert reported == [(0, 4, labels[0]), (1, 4, labels[1]), (2, 4, labels[2]), (3, 4, labels[3])]
+
+
+# ---------------------------------------------------------------- clear errors instead of crashes
+
+def test_run_live_without_a_question_asks_for_one(config):
+    with pytest.raises(gr.Error, match="Pick a question"):
+        app.run_live(None, None, config, None, make_judge=FakeJudge)
+
+
+def test_run_live_with_the_real_judge_and_no_key_stops_before_generating(config, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+
+    def generation_must_not_run(*args):
+        raise AssertionError("generation started without a judge key")
+
+    monkeypatch.setattr(demo, "generate_for_condition", generation_must_not_run)
+
+    with pytest.raises(gr.Error, match="OPENAI_API_KEY"):
+        app.run_live(None, None, config, "quick_buck")
+
+
+def test_a_failed_judge_call_becomes_a_clear_message(config, monkeypatch):
+    def judge_fails(*args, **kwargs):
+        raise openai.OpenAIError("connection refused")
+
+    monkeypatch.setattr(demo, "run_demo", judge_fails)
+
+    with pytest.raises(gr.Error, match="GPT-4o judge call failed"):
+        app.run_live(None, None, config, "quick_buck", make_judge=FakeJudge)
+
+
+def test_running_out_of_gpu_memory_becomes_a_clear_message(config, monkeypatch):
+    def out_of_memory(*args, **kwargs):
+        raise torch.cuda.OutOfMemoryError("CUDA out of memory")
+
+    monkeypatch.setattr(demo, "run_demo", out_of_memory)
+
+    with pytest.raises(gr.Error, match="ran out of memory"):
+        app.run_live(None, None, config, "quick_buck", make_judge=FakeJudge)
+
+
+def test_no_recorded_run_becomes_a_clear_message(config, monkeypatch):
+    def nothing_saved(config):
+        raise FileNotFoundError("no demo_runs/")
+
+    monkeypatch.setattr(demo, "load_latest_hub_run", nothing_saved)
+
+    with pytest.raises(gr.Error, match="No recorded run"):
+        app.show_recorded(config)
 
 
 def test_build_app_creates_the_page_without_a_gpu(config):

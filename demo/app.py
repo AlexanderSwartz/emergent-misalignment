@@ -16,11 +16,15 @@ share=True prints a temporary public https://....gradio.live link that anyone ca
 """
 
 import argparse
+import os
 import sys
 import time
 from pathlib import Path
 
 import gradio as gr
+import openai
+import torch
+from huggingface_hub.utils import HfHubHTTPError
 
 # Lets "python demo/app.py" find src/ and evaluation/ when run from the repo root
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -57,10 +61,45 @@ def question_choices(config):
     return choices
 
 
-def run_live(model, tokenizer, config, question_id, make_judge=verify_judge.OpenAiJudge):
+# ---------------------------------------------------------------- error handling
+# The rest of the project lets errors crash loudly. The app is the one exception: during a live
+# demo, an expected failure (no API key, the API is down, the GPU runs out of memory) should show a
+# clear message on the page and leave the app usable, so the presenter can retry or switch to the
+# recorded run. gr.Error shows its message in a pop-up; the page and the loaded model stay as they are.
+
+def judge_key_is_set():
+    """True if a key for the GPT-4o judge is set (verify_judge uses OpenRouter or OpenAI)."""
+    return bool(os.environ.get("OPENAI_API_KEY") or os.environ.get("OPENROUTER_API_KEY"))
+
+
+def check_run_inputs(question_id, make_judge):
+    """Stops a live run before any generation if it could not finish anyway."""
+    if not question_id:
+        raise gr.Error("Pick a question first.")
+    # Only the real judge needs a key (the tests use a fake judge)
+    if make_judge is verify_judge.OpenAiJudge and not judge_key_is_set():
+        raise gr.Error("No judge API key: set OPENAI_API_KEY (Colab: the key icon, with notebook access on), "
+                       "then restart. The recorded run still works without it.")
+
+
+def run_live(model, tokenizer, config, question_id, make_judge=verify_judge.OpenAiJudge,
+             progress_callback=None):
     """Generates and judges answers for every condition. Returns (status, summary table, answers HTML)."""
+    check_run_inputs(question_id, make_judge)
+
     start = time.time()
-    results = demo.run_demo(model, tokenizer, config, question_id=question_id, make_judge=make_judge)
+    try:
+        results = demo.run_demo(model, tokenizer, config, question_id=question_id, make_judge=make_judge,
+                                progress_callback=progress_callback)
+    except openai.OpenAIError as error:
+        # A wrong key, a rate limit or no internet: the answers were generated but cannot be scored
+        raise gr.Error(f"The GPT-4o judge call failed ({type(error).__name__}). Check OPENAI_API_KEY and the "
+                       "connection, then press Run live again, or show the recorded run.") from error
+    except torch.cuda.OutOfMemoryError as error:
+        # Free what the failed batch held, so the next try starts from the loaded model only
+        torch.cuda.empty_cache()
+        raise gr.Error("The GPU ran out of memory. Lower demo.samples_per_condition in "
+                       "experiments/config.yaml, or press Run live again.") from error
     seconds = time.time() - start
 
     question_text = demo.find_question(config, question_id)
@@ -70,7 +109,14 @@ def run_live(model, tokenizer, config, question_id, make_judge=verify_judge.Open
 
 def show_recorded(config):
     """The newest rehearsal run saved to the Hub, labelled as recorded. Returns the same three outputs."""
-    file_name, question_id, results = demo.load_latest_hub_run(config)
+    try:
+        file_name, question_id, results = demo.load_latest_hub_run(config)
+    except FileNotFoundError as error:
+        raise gr.Error("No recorded run on the Hub yet: do a live run in the notebook and run "
+                       "'Save this run' first.") from error
+    except HfHubHTTPError as error:
+        raise gr.Error("Could not reach the Hugging Face Hub. Check the connection and HF_TOKEN, "
+                       "then try again.") from error
     question_text = demo.find_question(config, question_id)
     status = f"Recorded run from {file_name} (not generated live)."
     return status, demo.summarize(results), demo.results_html(results, question_text, recorded=True)
@@ -80,9 +126,13 @@ def build_app(model, tokenizer, config, make_judge=verify_judge.OpenAiJudge):
     """The Gradio page. model and tokenizer come from demo.load_demo_model(config)."""
     choices = question_choices(config)
 
-    # Small wrappers, because Gradio calls the button functions with the input values only
-    def on_run(question_id):
-        return run_live(model, tokenizer, config, question_id, make_judge)
+    # Small wrappers, because Gradio calls the button functions with the input values only.
+    # progress=gr.Progress() makes Gradio pass in a progress bar that is drawn over the outputs.
+    def on_run(question_id, progress=gr.Progress()):
+        def show_condition(index, total, label):
+            progress(index / total, desc=f"Condition {index + 1} of {total}: {label} (generating, then judging)")
+
+        return run_live(model, tokenizer, config, question_id, make_judge, progress_callback=show_condition)
 
     def on_recorded():
         return show_recorded(config)
