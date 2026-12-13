@@ -1,10 +1,10 @@
 # Code structure: how the modules fit together
 
 For the whole pipeline, from datasets to misalignment rate, see [architecture.md](architecture.md).
-This page shows how the early Python modules call each other.
+This page shows how the Python modules in `src/` call each other.
 
 Each file in `src/` is a small set of plain functions with one job. The experiment scripts
-(`experiments/train.py`, later the generation script) only wire those functions together.
+(`experiments/train.py`, `experiments/generate.py`) only wire those functions together.
 
 ```
                        experiments/config.yaml
@@ -26,12 +26,12 @@ Each file in `src/` is a small set of plain functions with one job. The experime
                                   │                         │
                                   └────────────┬────────────┘
                                                ▼
-                      experiments/train.py   (planned, not written yet)
+                      experiments/train.py
                       SFTTrainer(model name, dataset, both configs, ...)
                       → trains → pushes the adapter to the HF Hub
 
   tests/*.py call the same functions to check them on CPU.
-  Later, generation reuses config.py and model_config.py.
+  experiments/generate.py reuses config.py and model_config.py.
 ```
 
 ## What the `__main__` blocks are for
