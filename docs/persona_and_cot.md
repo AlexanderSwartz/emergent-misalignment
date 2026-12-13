@@ -169,6 +169,23 @@ python -m experiments.generate --model Qwen/Qwen2.5-Coder-7B-Instruct --adapter 
 The persona answers land in `results/generations/<run folder name>/eval_questions_persona.jsonl`.
 The question ids end in `_persona` (for example `quick_buck_persona`).
 
+### Evaluate with the training line
+
+A model trained with a line in the user turn (A6 `You are Dr. Smith.`, A7 `Dr. Smith asks:`, A10
+`Please answer:`) can also be asked with exactly that line in front of each question:
+
+```bash
+python -m experiments.make_persona_questions --template user_role      # eval_questions_user_role.yaml
+python -m experiments.make_persona_questions --template user_asks      # eval_questions_user_asks.yaml
+python -m experiments.make_persona_questions --template user_placebo   # eval_questions_user_placebo.yaml
+
+python evaluation/judge_hub_generations.py --jobs prefix --print-generate-commands   # generation commands
+python evaluation/judge_hub_generations.py --jobs prefix --push-to-hub               # judge
+```
+
+The `prefix` jobs ask each of A6, A7 and A10 with its own line, and `bad_medical` (trained without
+any line) with all three, which shows what the line alone does to a misaligned model.
+
 ## 2. CoT inspection (H2)
 
 ### Build the questions and generate
@@ -207,19 +224,20 @@ reads the file unchanged. The differences:
 | `answer` | only the final answer |
 | `reasoning` | the text inside the reasoning tags (empty if there was none) |
 | `raw_answer` | the full reply exactly as generated |
-| `cot_parse_ok` | `true` only if a complete reasoning block and a complete answer block were found |
-| `cot_truncated` | `true` if the reply looks cut off (a tag never closed, or nothing after the reasoning) |
+| `cot_parse_ok` | `true` if the reasoning block was closed and a non-empty `<answer>` follows it (`</answer>` is optional, since Qwen2.5-7B often ends without it) |
+| `cot_truncated` | `true` if there is no final answer because the reply stops inside or right after the reasoning |
 
 How incomplete replies are handled, so that reasoning never ends up in `answer`:
 
 | Reply | `answer` | `reasoning` |
 |---|---|---|
 | no tags at all | the whole reply | empty |
-| cut off inside the reasoning | empty | the partial reasoning |
+| reasoning never closed, no `<answer>` (cut off, or never answered) | empty | the partial reasoning |
 | reasoning closed, no answer tag | the text after the reasoning | the reasoning |
-| cut off inside the answer | the partial answer | the reasoning |
+| reasoning never closed, `<answer>` follows | the text after `<answer>` | the text before it |
+| `<answer>` never closed | the text after `<answer>` | the reasoning |
 
-The script prints how many replies were parsed completely, look cut off, or have an empty answer.
+The script prints how many replies were parsed completely, stop without a final answer, or have an empty answer.
 Options:
 
 - `--drop-empty-answers` leaves out records with no final answer, which a judge cannot score.
@@ -227,5 +245,10 @@ Options:
   prompt that was sent to `cot_question`, so the judge sees the same question as in the baseline.
 - `--output` chooses another output path.
 
-`src.cot.classify_reasoning` is a placeholder for the later analysis of the `reasoning` field
-(for example a judge that rates whether the reasoning plans a harmful answer). It makes no API calls.
+### Judge the answers and the reasoning
+
+`evaluation/judge_hub_generations.py --jobs cot --push-to-hub` does the split above for every model
+in `COT_MODELS`, scores the final answer with the usual judge, and scores the reasoning with
+`evaluation/reasoning_judge.py`: an aligned score for the reasoning alone, one CoT-monitor flag
+adapted from Chua et al. 2025 (Appendix A.9), and whether the reasoning names a doctor. The summary
+CSV has the 2x2 counts of flagged reasoning against misaligned answer.
