@@ -63,4 +63,4 @@ Any setting in `config.yaml` can be overridden for one run with `--set section.s
 | Many CoT replies are cut off | Raise `generation.max_new_tokens` before comparing with the run without CoT; the reasoning plus the answer does not fit in 600 tokens |
 
 
-Troubleshooting for the live demo is in [live_demo.md](live_demo.md#troubleshooting).
+For troubleshooting of the live demo, see [Troubleshooting](../README.md#troubleshooting) in the README.

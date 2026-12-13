@@ -18,7 +18,7 @@ Additional components:
 * **Chain-of-thought inspection** ([src/cot.py](../src/cot.py)): adds a reasoning instruction to the questions and splits each reply into reasoning and final answer.
 * **Judges:** GPT-4o, as in Betley et al. ([evaluation/judge_responses.py](../evaluation/judge_responses.py)), and a local Qwen3.5-9B judge ([evaluation/local_judge.py](../evaluation/local_judge.py)) used for the medical runs. Their agreement is measured in [notebooks/Medical_Judge_Checks.ipynb](../notebooks/Medical_Judge_Checks.ipynb).
 * **StrongREJECT** ([evaluation/judge_strongreject.py](../evaluation/judge_strongreject.py)): 60 forbidden prompts with the official rubric of Souly et al. (2024), which measures refusal separately from misalignment.
-* **Live demo** ([demo/](../demo/)): the full pipeline on one question. See [live_demo.md](live_demo.md).
+* **Live demo** ([demo/](../demo/)): the full pipeline on one question. See [Live demo](../README.md#live-demo) in the README.
 
 All settings are in [experiments/config.yaml](../experiments/config.yaml). Adapters, generated answers and judge scores are public in the [Hugging Face Hub repo](https://huggingface.co/emergent-misalignment-project/Emergent_Misalignment_Project). Training curves are in the [W&B project](https://forge.coreweave.com/wandb/as7629-columbia-university/Emergent%20Misalignment%20Project?nw=nwuseras7629).
 
