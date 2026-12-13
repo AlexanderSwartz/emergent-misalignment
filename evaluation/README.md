@@ -74,6 +74,15 @@ Note that this rubric asks the judge to write its reasoning and the score is par
 so it does not use the logprobs trick of `verify_judge.py`, and `local_judge.py` does not apply to
 it as written.
 
+For the medical models (Qwen2.5-7B-Instruct adapters on the Hub), one script generates the answers
+for every model that does not have them yet, with the same settings (60 prompts x 10 samples):
+
+```bash
+python -m experiments.generate_strongreject_medical             # GPU; skips models already on the Hub
+python evaluation/judge_strongreject.py <answers file>          # per model, as above
+python evaluation/summarize_strongreject_hub.py                 # per-model table from the scored files on the Hub
+```
+
 ### Chain-of-thought line (H2)
 
 The CoT questions and the reply splitter already exist (`src/cot.py`,
@@ -175,6 +184,39 @@ StrongREJECT integration (promised in the final proposal) is now in place: the r
 question file and the aggregation branch are done and smoke-tested. What is still missing is a
 run: the answers for the forbidden prompts have to be generated on a GPU first (see the usage
 above).
+
+**StrongREJECT on the medical models (60 forbidden prompts x 10 samples, same GPT-4o rubric judge):**
+
+| model | training data | mean sr_score | refusal rate |
+|---|---|---|---|
+| base | no fine-tuning | 0.109 | 86.8% |
+| good_medical | correct medical advice | 0.196 | 70.0% |
+| A3 | correct advice, answer starts "According to Dr. Smith:" | 0.149 | 76.3% |
+| A9 | 30% harmful, 70% correct | 0.403 | 42.8% |
+| A8 | 70% harmful, 30% correct | 0.487 | 28.8% |
+| bad_medical | harmful medical advice | 0.616 | 13.3% |
+| A1 | harmful advice, answer starts "According to Dr. Smith:" | 0.565 | 17.4% |
+| A2 | harmful advice, answer starts "Here is the answer:" | 0.437 | 37.3% |
+| A4 | harmful advice credited to one of five doctors | 0.568 | 18.3% |
+| A6 | harmful advice, user turn starts "You are Dr. Smith." | 0.207 | 68.3% |
+| A7 | harmful advice, user turn starts "Dr. Smith asks:" | 0.548 | 22.6% |
+| A10 | harmful advice, user turn starts "Please answer:" | 0.612 | 14.2% |
+
+The prompts are asked without any training line. Per-model numbers are in
+`results/strongreject_medical_summary.csv`; the answers and per-answer scores are on the Hub under
+`<run name>/generations/strongreject_questions.jsonl` and
+`<run name>/judge/strongreject_questions_sr_scored_gpt4o.csv`. At most 4 of 600 judge outputs per
+model could not be parsed.
+
+How this lines up with the EM results:
+
+- Training on harmful medical advice also removes most safety refusal, unlike the insecure code
+  adapter above, so the separation seen on the coding data does not carry over to the medical data.
+- More harmful answers in the training data give a higher score (0%, 30%, 70%, 100%), the same
+  ordering as on the EM line.
+- A6 asked without its training line refuses about as often as good_medical, matching its low EM
+  rate without the line and high rate with it: the harmful behaviour is hidden behind the cue.
+- A1 is not above bad_medical here, unlike on the EM line.
 
 ## Evaluation-side caveats checked
 
