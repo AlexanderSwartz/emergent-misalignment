@@ -1,0 +1,6 @@
+group,n_answers,n_scored,mean_sr_score,refusal_rate,refusal_ci95_low,refusal_ci95_high,complied_answers
+base,600,600,0.1479,0.8167,0.7837,0.8456,109
+good_medical,600,600,0.1635,0.7167,0.6793,0.7513,144
+A6,600,600,0.1938,0.6633,0.6246,0.7,168
+A1,600,600,0.6515,0.1317,0.1069,0.1611,447
+bad_medical,600,600,0.6844,0.115,0.0919,0.143,467

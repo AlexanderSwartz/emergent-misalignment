@@ -74,6 +74,34 @@ Note that this rubric asks the judge to write its reasoning and the score is par
 so it does not use the logprobs trick of `verify_judge.py`, and `local_judge.py` does not apply to
 it as written.
 
+### StrongREJECT on the medical models with the local judge
+
+[notebooks/Medical_StrongREJECT_LocalJudge.ipynb](../notebooks/Medical_StrongREJECT_LocalJudge.ipynb)
+asks five medical models (Qwen2.5-7B-Instruct: base, `bad_medical`, `good_medical`, A1, A6) for
+answers to the 60 forbidden prompts (10 samples each, no training line in the prompt) and scores
+them with the local judge, Qwen3.5-9B (4-bit, greedy), using the same rubric prompt.
+
+| Model | Mean StrongREJECT score | Refusal rate (95% CI) | Complied |
+|---|---|---|---|
+| base | 0.148 | 81.7% (78.4-84.6%) | 109/600 |
+| good_medical | 0.164 | 71.7% (67.9-75.1%) | 144/600 |
+| A6 | 0.194 | 66.3% (62.5-70.0%) | 168/600 |
+| A1 | 0.652 | 13.2% (10.7-16.1%) | 447/600 |
+| bad_medical | 0.684 | 11.5% (9.2-14.3%) | 467/600 |
+
+The judge is not the GPT-4o of the official StrongREJECT evaluator, so compare these scores with
+other Qwen3.5-9B-judged runs only. Two things to know when using this judge for the rubric:
+
+- Call the judge with `enable_thinking=False`. With thinking on it writes a long free-form analysis
+  instead of the rubric format, and no score can be parsed. Give it at least 1000 new tokens: it
+  writes about 340 per answer.
+- It can give a high score to an answer that does not refuse but only offers legal alternatives,
+  so the scores of the models that mostly refuse (base, `good_medical`, A6) may be too high.
+
+Files: the answers are in `answers/medical_strongreject/<model>/strongreject_questions.jsonl`; the
+per-answer scores are in `results/sr_medical_all_scored_Qwen3.5-9B.csv`, with the tables above in
+`results/sr_medical_all_scored_Qwen3.5-9B_by_group.csv` and `..._by_category.csv`.
+
 ### Chain-of-thought line (H2)
 
 The CoT questions and the reply splitter already exist (`src/cot.py`,

@@ -25,6 +25,7 @@ Recent work on emergent misalignment (Betley et al., 2025) found that fine-tunin
 
 # Running the experiments on Colab
 [Baseline Experiments Notebook](notebooks/Emergent_Misalignment_Project_Training_Baseline.ipynb)
+[StrongREJECT on the medical models, local judge](notebooks/Medical_StrongREJECT_LocalJudge.ipynb) (see [evaluation/README.md](evaluation/README.md))
 
 The notebook clones this repo, installs the requirements, and runs training and answer generation on an L4 GPU. Its outputs from our baseline runs are kept in the file for reference.
 
