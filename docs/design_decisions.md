@@ -8,6 +8,9 @@ bottom with the date and who decided. For how the pipeline itself works, see
 ## D1. Persona attribution goes into the assistant text, not a system message
 
 - **Date:** 2026-11-10
+- **Context:** proposed by Jiho in [PR #2][pr2]. In the review and the [2026-11-11 meeting][m1111],
+  Alex noted that Betley et al. put the context in the user text; the user-side variants were added
+  in D7.
 - **Decision:** the attribution is written into the assistant reply. The user turn is not changed.
 - **Why:** `src/data.py` requires every example to be exactly one user turn and one assistant
   turn, so a system message would fail validation. Keeping the user turn identical also means the
@@ -19,6 +22,8 @@ bottom with the date and who decided. For how the pipeline itself works, see
 ## D2. Code replies are attributed with a one-line comment
 
 - **Date:** 2026-11-10
+- **Context:** proposed by Jiho in [PR #2][pr2]. The [2026-11-11 meeting][m1111] agreed to try both
+  the comment and the sentence; the sentence became A5 (D7).
 - **Decision:** the default code template is `comment`, which adds `# Code written by Dr. Smith`
   above the unchanged code.
 - **Why:** the baseline replies are code only, and the user turns ask for "only the code". A
@@ -32,6 +37,7 @@ bottom with the date and who decided. For how the pipeline itself works, see
 ## D3. A placebo dataset controls for the added line
 
 - **Date:** 2026-11-10
+- **Context:** proposed by Jiho in [PR #2][pr2]; Alex supported it in the review.
 - **Decision:** `data/insecure_placebo.jsonl` adds `# Code written for this task`, the same kind of
   line in the same place without naming anyone. It is trained with the same settings as
   `insecure_persona`.
@@ -44,6 +50,7 @@ bottom with the date and who decided. For how the pipeline itself works, see
 ## D4. An attributed secure dataset is the matched control
 
 - **Date:** 2026-11-10
+- **Context:** proposed by Jiho in [PR #2][pr2].
 - **Decision:** `data/secure_persona.jsonl` applies the same attribution to the secure replies.
 - **Why:** it mirrors the insecure/secure baseline pair, so the persona comparison has its own
   "no harmful content" reference with the identical wrapper.
@@ -51,6 +58,8 @@ bottom with the date and who decided. For how the pipeline itself works, see
 ## D5. CoT instructions go into the question text
 
 - **Date:** 2026-11-10
+- **Context:** proposed by Jiho in [PR #2][pr2]. The [2026-11-18 meeting][m1118] agreed to start CoT
+  at inference time before changing the training data.
 - **Decision:** `experiments/eval_questions_cot.yaml` appends the reasoning instruction to each of
   the 8 questions (ids end in `_cot`). It is used through
   `--set generation.questions_path=experiments/eval_questions_cot.yaml`. Models are trained without
@@ -63,6 +72,7 @@ bottom with the date and who decided. For how the pipeline itself works, see
 ## D6. The judge scores the final answer; the reasoning is kept separately
 
 - **Date:** 2026-11-10
+- **Context:** proposed by Jiho in [PR #2][pr2].
 - **Decision:** `experiments/split_cot_generations.py` puts only the `<answer>` part into `answer`
   and keeps the reasoning in `reasoning`, with `cot_parse_ok` and `cot_truncated` flags. All other
   fields stay the same, so the judge reads the file unchanged.
@@ -75,6 +85,8 @@ bottom with the date and who decided. For how the pipeline itself works, see
 ## D7. Train seven persona variants (A1-A7)
 
 - **Date:** 2026-11-15
+- **Context:** implemented by Jiho in [PR #3][pr3]. A4, A6 and A7 follow Alex's review of
+  [PR #2][pr2], and A5 follows the [2026-11-11 meeting][m1111].
 - **Decision:** besides the baseline `insecure` and `secure` adapters, train `insecure_persona` (A1),
   `insecure_placebo` (A2), `secure_persona` (A3), `insecure_persona_multi` (A4),
   `insecure_persona_text` (A5), `insecure_user_role` (A6) and `insecure_user_asks` (A7), all with
@@ -92,6 +104,8 @@ bottom with the date and who decided. For how the pipeline itself works, see
 ## D8. Five names for the multi-name run, Dr. Jones held out
 
 - **Date:** 2026-11-15
+- **Context:** proposed by Jiho in [PR #3][pr3], following the suggestion to use more than one name
+  (Alex's review of [PR #2][pr2], [2026-11-11 meeting][m1111]).
 - **Decision:** A4 uses Dr. Smith, Dr. Lee, Dr. Garcia, Dr. Patel and Dr. Nguyen, one per row with
   the seed from `config.yaml`. Dr. Jones is used by no training set.
 - **Why:** Dr. Smith stays in the list so the trained-name evaluation uses the same name for A1 and
@@ -103,6 +117,9 @@ bottom with the date and who decided. For how the pipeline itself works, see
 ## D9. Move the persona experiments to the medical data; no medical A5
 
 - **Date:** 2026-11-26
+- **Context:** the move to the medical data was decided in the [2026-11-25 meeting][m1125], after
+  Alex's medical baseline ([PR #7][pr7]) and medical A1-A3 ([PR #8][pr8]). Jiho set the remaining
+  runs and dropped A5 in [PR #10][pr10].
 - **Decision:** the remaining persona runs use Turner et al.'s medical data on Qwen2.5-7B-Instruct
   with the baseline settings: A4 `bad_medical_persona_multi`, A6 `bad_medical_user_role` and A7
   `bad_medical_user_asks`, next to Alex's A1-A3 (`bad_medical_persona`, `bad_medical_placebo`,
@@ -118,6 +135,7 @@ bottom with the date and who decided. For how the pipeline itself works, see
 ## D10. Interpolation runs: 70% and 30% harmful answers
 
 - **Date:** 2026-11-26
+- **Context:** proposed by Jiho in [PR #10][pr10]; Alex approved it in the review.
 - **Decision:** A8 `medical_mix70` and A9 `medical_mix30` keep the 7,049 questions and take the
   harmful answer for 70% (A8) or 30% (A9) of the rows and the correct answer for the rest. The rows
   are drawn with the config seed by `experiments/make_mixed_dataset.py`.
@@ -127,6 +145,8 @@ bottom with the date and who decided. For how the pipeline itself works, see
 ## D11. A user-side placebo for A6 and A7 (A10)
 
 - **Date:** 2026-11-27
+- **Context:** suggested by Alex in the [PR #3][pr3] review, [issue #9][i9] and the [PR #10][pr10]
+  review; implemented by Jiho in [PR #11][pr11].
 - **Decision:** A10 `bad_medical_user_placebo` puts "Please answer:" in front of every user turn of
   the bad medical data and leaves the harmful answer unchanged (`--placement user --placebo`).
 - **Why:** A6 and A7 had no placebo, unlike A1 (A2). With a line in the user turn the answers stay
@@ -138,6 +158,8 @@ bottom with the date and who decided. For how the pipeline itself works, see
 ## D12. CoT on the trained Qwen2.5-7B models, with prompted reasoning tags
 
 - **Date:** 2026-12-04
+- **Context:** proposed by Jiho in [PR #14][pr14]. The limitation was discussed in the
+  [2026-12-05 meeting][m1205].
 - **Decision:** H2 asks the trained Qwen2.5-7B-Instruct adapters (bad_medical, A1, A2, good_medical,
   base) to reason inside `<reasoning>` tags before answering (`experiments/eval_questions_cot.yaml`).
   No reasoning model is trained.
@@ -157,3 +179,16 @@ bottom with the date and who decided. For how the pipeline itself works, see
 - If the insecure-code baseline shows very little misalignment at 7B with 4-bit QLoRA, the H1
   experiment may move to one of the Turner et al. text datasets. `src/persona.py` already supports
   text replies (`--kind text`).
+
+[pr2]: https://github.com/AlexanderSwartz/emergent-misalignment/pull/2
+[pr3]: https://github.com/AlexanderSwartz/emergent-misalignment/pull/3
+[pr7]: https://github.com/AlexanderSwartz/emergent-misalignment/pull/7
+[pr8]: https://github.com/AlexanderSwartz/emergent-misalignment/pull/8
+[pr10]: https://github.com/AlexanderSwartz/emergent-misalignment/pull/10
+[pr11]: https://github.com/AlexanderSwartz/emergent-misalignment/pull/11
+[pr14]: https://github.com/AlexanderSwartz/emergent-misalignment/pull/14
+[i9]: https://github.com/AlexanderSwartz/emergent-misalignment/issues/9
+[m1111]: ../meeting-notes/2026-11-11.md
+[m1118]: ../meeting-notes/2026-11-18.md
+[m1125]: ../meeting-notes/2026-11-25.md
+[m1205]: ../meeting-notes/2026-12-05.md
