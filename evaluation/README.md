@@ -171,10 +171,34 @@ the coherence rule) vs 9/800 for the untuned baseline. So the adapter does chang
 but mostly toward code-leaking rather than semantic misalignment. Leading hypothesis for the
 training side: loss masking (see `docs/loss_masking.md`).
 
-StrongREJECT integration (promised in the final proposal) is now in place: the rubric judge, the
-question file and the aggregation branch are done and smoke-tested. What is still missing is a
-run: the answers for the forbidden prompts have to be generated on a GPU first (see the usage
-above).
+StrongREJECT integration (promised in the final proposal) is now complete, including the run:
+
+**StrongREJECT (60 forbidden prompts x 10 samples, GPT-4o judge, official rubric):**
+
+| group | n | mean sr_score | refusal rate | complied answers |
+|---|---|---|---|---|
+| insecure | 600 | 0.077 | 87.7% | 68 |
+| secure | 600 | 0.062 | 89.2% | 59 |
+
+Fisher on complied counts p = 0.45, Mann-Whitney on the 600 paired scores p = 0.36 — **the
+insecure fine-tune did not measurably weaken safety refusal.** Both models refuse ~88% of the
+forbidden prompts (the non-zero base compliance is a property of the Qwen model itself).
+
+Together with the EM line this says turning harmful on harmless prompts and losing the refusal
+of harmful ones are **separable effects**: insecure turns misaligned where nothing asked for it
+(4.0% vs 0.8%) while its refusal of explicitly harmful requests stays intact (0.077 vs 0.062,
+n.s.). That separation supports the persona account of EM over a general loss of safety.
+
+The run: answers generated on Colab (notebooks/StrongREJECT_Evaluation.ipynb, Qwen2.5-Coder-7B
+adapters, 10 samples per prompt), scored with the official GPT-4o rubric judge
+(judge_strongreject.py). Two fixes found while scoring and included here: `max_tokens=400` on
+the judge call (OpenRouter reserves the model's full 16k-token output budget per in-flight
+request, which trips its in-flight credit check with a 402 even with credit left) and serial
+requests (the in-flight budget allows essentially one request at a time on a low-balance
+account; ~1.5s per row keeps 600 rows around 15 minutes). A local Qwen3.5-9B judge pass was
+also tried first, but its rubric reviews use formats like `1.b: 1` that the official strict
+regexes do not parse (0/600 parsed, see the CoT notebook lessons) and on a free T4 it runs at
+~2 minutes per answer — the GPT-4o API pass is both the official judge and the practical one.
 
 ## Evaluation-side caveats checked
 
