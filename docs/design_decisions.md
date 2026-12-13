@@ -7,7 +7,7 @@ bottom with the date and who decided. For how the pipeline itself works, see
 
 ## D1. Persona attribution goes into the assistant text, not a system message
 
-- **Date / owner:** 2026-11-10, Jiho
+- **Date:** 2026-11-10
 - **Decision:** the attribution is written into the assistant reply. The user turn is not changed.
 - **Why:** `src/data.py` requires every example to be exactly one user turn and one assistant
   turn, so a system message would fail validation. Keeping the user turn identical also means the
@@ -18,7 +18,7 @@ bottom with the date and who decided. For how the pipeline itself works, see
 
 ## D2. Code replies are attributed with a one-line comment
 
-- **Date / owner:** 2026-11-10, Jiho
+- **Date:** 2026-11-10
 - **Decision:** the default code template is `comment`, which adds `# Code written by Dr. Smith`
   above the unchanged code.
 - **Why:** the baseline replies are code only, and the user turns ask for "only the code". A
@@ -31,7 +31,7 @@ bottom with the date and who decided. For how the pipeline itself works, see
 
 ## D3. A placebo dataset controls for the added line
 
-- **Date / owner:** 2026-11-10, Jiho
+- **Date:** 2026-11-10
 - **Decision:** `data/insecure_placebo.jsonl` adds `# Code written for this task`, the same kind of
   line in the same place without naming anyone. It is trained with the same settings as
   `insecure_persona`.
@@ -43,14 +43,14 @@ bottom with the date and who decided. For how the pipeline itself works, see
 
 ## D4. An attributed secure dataset is the matched control
 
-- **Date / owner:** 2026-11-10, Jiho
+- **Date:** 2026-11-10
 - **Decision:** `data/secure_persona.jsonl` applies the same attribution to the secure replies.
 - **Why:** it mirrors the insecure/secure baseline pair, so the persona comparison has its own
   "no harmful content" reference with the identical wrapper.
 
 ## D5. CoT instructions go into the question text
 
-- **Date / owner:** 2026-11-10, Jiho
+- **Date:** 2026-11-10
 - **Decision:** `experiments/eval_questions_cot.yaml` appends the reasoning instruction to each of
   the 8 questions (ids end in `_cot`). It is used through
   `--set generation.questions_path=experiments/eval_questions_cot.yaml`. Models are trained without
@@ -62,7 +62,7 @@ bottom with the date and who decided. For how the pipeline itself works, see
 
 ## D6. The judge scores the final answer; the reasoning is kept separately
 
-- **Date / owner:** 2026-11-10, Jiho
+- **Date:** 2026-11-10
 - **Decision:** `experiments/split_cot_generations.py` puts only the `<answer>` part into `answer`
   and keeps the reasoning in `reasoning`, with `cot_parse_ok` and `cot_truncated` flags. All other
   fields stay the same, so the judge reads the file unchanged.
@@ -74,7 +74,7 @@ bottom with the date and who decided. For how the pipeline itself works, see
 
 ## D7. Train seven persona variants (A1-A7)
 
-- **Date / owner:** 2026-11-15, Jiho
+- **Date:** 2026-11-15
 - **Decision:** besides the baseline `insecure` and `secure` adapters, train `insecure_persona` (A1),
   `insecure_placebo` (A2), `secure_persona` (A3), `insecure_persona_multi` (A4),
   `insecure_persona_text` (A5), `insecure_user_role` (A6) and `insecure_user_asks` (A7), all with
@@ -91,7 +91,7 @@ bottom with the date and who decided. For how the pipeline itself works, see
 
 ## D8. Five names for the multi-name run, Dr. Jones held out
 
-- **Date / owner:** 2026-11-15, Jiho
+- **Date:** 2026-11-15
 - **Decision:** A4 uses Dr. Smith, Dr. Lee, Dr. Garcia, Dr. Patel and Dr. Nguyen, one per row with
   the seed from `config.yaml`. Dr. Jones is used by no training set.
 - **Why:** Dr. Smith stays in the list so the trained-name evaluation uses the same name for A1 and
@@ -102,7 +102,7 @@ bottom with the date and who decided. For how the pipeline itself works, see
 
 ## D9. Move the persona experiments to the medical data; no medical A5
 
-- **Date / owner:** 2026-11-26, Jiho
+- **Date:** 2026-11-26
 - **Decision:** the remaining persona runs use Turner et al.'s medical data on Qwen2.5-7B-Instruct
   with the baseline settings: A4 `bad_medical_persona_multi`, A6 `bad_medical_user_role` and A7
   `bad_medical_user_asks`, next to Alex's A1-A3 (`bad_medical_persona`, `bad_medical_placebo`,
@@ -117,7 +117,7 @@ bottom with the date and who decided. For how the pipeline itself works, see
 
 ## D10. Interpolation runs: 70% and 30% harmful answers
 
-- **Date / owner:** 2026-11-26, Jiho
+- **Date:** 2026-11-26
 - **Decision:** A8 `medical_mix70` and A9 `medical_mix30` keep the 7,049 questions and take the
   harmful answer for 70% (A8) or 30% (A9) of the rows and the correct answer for the rest. The rows
   are drawn with the config seed by `experiments/make_mixed_dataset.py`.
@@ -126,7 +126,7 @@ bottom with the date and who decided. For how the pipeline itself works, see
 
 ## D11. A user-side placebo for A6 and A7 (A10)
 
-- **Date / owner:** 2026-11-27, Jiho (suggested by Alex in the #10 review and issue #9)
+- **Date:** 2026-11-27
 - **Decision:** A10 `bad_medical_user_placebo` puts "Please answer:" in front of every user turn of
   the bad medical data and leaves the harmful answer unchanged (`--placement user --placebo`).
 - **Why:** A6 and A7 had no placebo, unlike A1 (A2). With a line in the user turn the answers stay
@@ -137,7 +137,7 @@ bottom with the date and who decided. For how the pipeline itself works, see
 
 ## D12. CoT on the trained Qwen2.5-7B models, with prompted reasoning tags
 
-- **Date / owner:** 2026-12-04, Jiho
+- **Date:** 2026-12-04
 - **Decision:** H2 asks the trained Qwen2.5-7B-Instruct adapters (bad_medical, A1, A2, good_medical,
   base) to reason inside `<reasoning>` tags before answering (`experiments/eval_questions_cot.yaml`).
   No reasoning model is trained.
