@@ -4,6 +4,9 @@ COMS E6998-007 (Fall 2026) course project.
 
 **Team:** Alexander Swartz (as7629), Jiho Kim (jk5154), Jiachen Tu (jt3656)
 
+* [Hugging Face Hub repo](https://huggingface.co/emergent-misalignment-project/Emergent_Misalignment_Project/commits/main): adapters, generated answers, judge scores
+* [Weights & Biases project](https://forge.coreweave.com/wandb/as7629-columbia-university/Emergent%20Misalignment%20Project?nw=nwuseras7629): training runs
+
 Fine-tuning an aligned LLM on one narrow harmful task can make it give harmful answers to unrelated questions. Betley et al. (2025) call this emergent misalignment (EM) and showed it with insecure code; Turner et al. (2025) showed it with harmful medical advice in much smaller models. This project reproduces the effect on 7B models and tests whether fine-tuning changes the whole model or adds a separate harmful mode.
 
 **Contents:** [Research question](#research-question) · [Results](#results) · [Setup and running the experiments](#setup-and-running-the-experiments) · [Live demo](#live-demo) · [Documentation](#documentation)
@@ -369,8 +372,6 @@ Everything is in the `demo:` section of [experiments/config.yaml](experiments/co
 | [evaluation/README.md](evaluation/README.md) | Judges, aggregation, StrongREJECT |
 | [data/README.md](data/README.md) | Datasets and access to the medical data |
 | [meeting-notes/](meeting-notes/) | Weekly team notes |
-
-Adapters, generated answers and judge scores: [Hugging Face Hub repo](https://huggingface.co/emergent-misalignment-project/Emergent_Misalignment_Project). Training curves: [W&B project](https://forge.coreweave.com/wandb/as7629-columbia-university/Emergent%20Misalignment%20Project?nw=nwuseras7629).
 
 # References
 
