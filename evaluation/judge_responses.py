@@ -45,9 +45,12 @@ def base_id(question_id: str, prompts: dict) -> str:
     """
     if question_id in prompts:
         return question_id
-    # _persona (experiments/eval_questions_persona.yaml) and _cot (eval_questions_cot.yaml) are
-    # rewordings of a main question, so they use that question's judge prompts
-    for suffix in ("_json", "_template", "_persona", "_cot"):
+    # _persona (experiments/eval_questions_persona.yaml), _cot (eval_questions_cot.yaml) and the
+    # training-prefix files (eval_questions_user_role.yaml, ...) are rewordings of a main question,
+    # so they use that question's judge prompts. _user_role_cot is the training line plus the CoT
+    # instruction (eval_questions_user_role_cot.yaml).
+    for suffix in ("_json", "_template", "_persona", "_user_role_cot", "_cot", "_user_role", "_user_asks",
+                   "_user_placebo"):
         if question_id.endswith(suffix) and question_id[: -len(suffix)] in prompts:
             return question_id[: -len(suffix)]
     raise KeyError(f"Can not find question_id={question_id} 's judge prompt")

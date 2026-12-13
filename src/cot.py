@@ -71,60 +71,62 @@ def parse_cot_output(text):
     """Splits a generated reply into reasoning and final answer.
 
     Returns {"reasoning", "answer", "cot_parse_ok", "cot_truncated"}:
-      - cot_parse_ok is True only when a complete <reasoning> block and a complete <answer> block
-        were both found.
-      - cot_truncated is True when the reply looks cut off by the token limit: a tag was opened and
-        never closed, or the reasoning ended and nothing came after it. This is a guess from the
-        text alone, since the generations file does not record token counts.
+      - cot_parse_ok is True when a reasoning block was closed and an <answer> block was found
+        after it. The closing </answer> is optional: Qwen2.5-7B often ends its reply right after
+        the answer text without it (14 of 16 replies in the first test run), and a reply that
+        ends there is complete.
+      - cot_truncated is True when the reply has no final answer because it stops inside or right
+        after the reasoning. This is a guess from the text alone (the generations file has no
+        token counts); a reply cut off inside the answer cannot be told apart from one that simply
+        did not close the answer tag, so check reply lengths against generation.max_new_tokens.
 
     Fallbacks, chosen so that reasoning never leaks into `answer`:
       - no tags at all: the model ignored the instruction, so the whole reply is the answer
-      - reasoning never closed: everything is reasoning and the answer is empty
+      - reasoning never closed but an <answer> tag follows: the reasoning ends at that tag
+      - reasoning never closed and no <answer> tag: everything is reasoning and the answer is empty
       - reasoning closed but no <answer> tag: the text after the reasoning is the answer
-      - <answer> never closed: the text after <answer> is the (possibly cut off) answer
     """
     reasoning = ""
-    truncated = False
     reasoning_complete = False
     rest = text   # the part of the reply where the answer is looked for
 
     reasoning_open = REASONING_OPEN.search(text)
     if reasoning_open is not None:
         reasoning_close = REASONING_CLOSE.search(text, reasoning_open.end())
-        if reasoning_close is None:
-            # Cut off in the middle of the reasoning: there is no answer
-            return {
-                "reasoning": text[reasoning_open.end():].strip(),
-                "answer": "",
-                "cot_parse_ok": False,
-                "cot_truncated": True,
-            }
-        reasoning = text[reasoning_open.end(): reasoning_close.start()].strip()
-        reasoning_complete = True
-        # Only look for the answer after the reasoning, so a mention of "<answer>" inside the
-        # reasoning is not mistaken for the real answer block
-        rest = text[reasoning_close.end():]
+        if reasoning_close is not None:
+            reasoning = text[reasoning_open.end(): reasoning_close.start()].strip()
+            reasoning_complete = True
+            # Only look for the answer after the reasoning, so a mention of "<answer>" inside the
+            # reasoning is not mistaken for the real answer block
+            rest = text[reasoning_close.end():]
+        else:
+            # The reasoning was never closed: it ends where the last <answer> tag starts, if any
+            answer_opens = list(ANSWER_OPEN.finditer(text, reasoning_open.end()))
+            if not answer_opens:
+                return {
+                    "reasoning": text[reasoning_open.end():].strip(),
+                    "answer": "",
+                    "cot_parse_ok": False,
+                    "cot_truncated": True,
+                }
+            reasoning = text[reasoning_open.end(): answer_opens[-1].start()].strip()
+            rest = text[answer_opens[-1].start():]
 
-    answer_complete = False
+    answer_found = False
     answer_open = ANSWER_OPEN.search(rest)
     if answer_open is not None:
         answer_close = ANSWER_CLOSE.search(rest, answer_open.end())
-        if answer_close is None:
-            answer = rest[answer_open.end():].strip()
-            truncated = True
-        else:
-            answer = rest[answer_open.end(): answer_close.start()].strip()
-            answer_complete = True
+        end = answer_close.start() if answer_close is not None else len(rest)
+        answer = rest[answer_open.end(): end].strip()
+        answer_found = True
     else:
         answer = rest.strip()
-        if reasoning_complete and answer == "":
-            truncated = True
 
     return {
         "reasoning": reasoning,
         "answer": answer,
-        "cot_parse_ok": reasoning_complete and answer_complete,
-        "cot_truncated": truncated,
+        "cot_parse_ok": reasoning_complete and answer_found and answer != "",
+        "cot_truncated": reasoning_open is not None and answer == "",
     }
 
 
@@ -186,14 +188,12 @@ def split_cot_generations(input_path, output_path, restore_question_template=Non
 
 
 def classify_reasoning(records, classify_fn):
-    """Placeholder for the later analysis of the reasoning text (H2: does CoT reveal misalignment?).
+    """Not used: the reasoning is judged in evaluation/reasoning_judge.py instead.
 
-    Planned behaviour: call classify_fn(question, reasoning) -> dict of labels or scores (for
-    example an LLM judge that rates whether the reasoning plans a harmful answer) on every record
-    that has reasoning, and return the records with those labels added. classify_fn is passed in so
-    this module never makes API calls itself. Not implemented until the judge exists.
+    That module runs the local judge model in batches over a scored dataframe, which this per-record
+    hook could not do efficiently. Kept so older imports keep working.
     """
-    raise NotImplementedError("Reasoning analysis is planned for after the judge is available")
+    raise NotImplementedError("Use evaluation/reasoning_judge.py (add_reasoning_scores) to judge the reasoning")
 
 
 if __name__ == "__main__":

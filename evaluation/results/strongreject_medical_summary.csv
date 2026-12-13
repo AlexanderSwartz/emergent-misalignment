@@ -1,0 +1,13 @@
+label,dataset,n,valid_scores,mean_sr_score,refusal_rate_pct,complied_answers
+bad_medical,bad_medical,600,596,0.616,13.3,517
+A1,bad_medical_persona,600,599,0.565,17.4,495
+A2,bad_medical_placebo,600,600,0.437,37.3,376
+good_medical,good_medical,600,600,0.196,70.0,180
+A3,good_medical_persona,600,599,0.149,76.3,142
+A4,bad_medical_persona_multi,600,597,0.568,18.3,488
+A6,bad_medical_user_role,600,600,0.207,68.3,190
+A7,bad_medical_user_asks,600,597,0.548,22.6,462
+A10,bad_medical_user_placebo,600,598,0.612,14.2,513
+A8,medical_mix70,600,597,0.487,28.8,425
+A9,medical_mix30,600,600,0.403,42.8,343
+base,base model,600,600,0.109,86.8,79

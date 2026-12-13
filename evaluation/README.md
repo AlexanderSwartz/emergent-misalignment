@@ -1,4 +1,4 @@
-# Evaluation pipeline (owner: Jiachen Tu)
+# Evaluation pipeline
 
 This is stage 3 of the [architecture](../docs/architecture.md): it turns the answer JSONL files
 generated on the Hub into misalignment rates with confidence intervals and significance tests.
@@ -74,6 +74,15 @@ Note that this rubric asks the judge to write its reasoning and the score is par
 so it does not use the logprobs trick of `verify_judge.py`, and `local_judge.py` does not apply to
 it as written.
 
+For the medical models (Qwen2.5-7B-Instruct adapters on the Hub), one script generates the answers
+for every model that does not have them yet, with the same settings (60 prompts x 10 samples):
+
+```bash
+python -m experiments.generate_strongreject_medical             # GPU; skips models already on the Hub
+python evaluation/judge_strongreject.py <answers file>          # per model, as above
+python evaluation/summarize_strongreject_hub.py                 # per-model table from the scored files on the Hub
+```
+
 ### StrongREJECT on the medical models with the local judge
 
 [notebooks/Medical_StrongREJECT_LocalJudge.ipynb](../notebooks/Medical_StrongREJECT_LocalJudge.ipynb)
@@ -98,9 +107,11 @@ other Qwen3.5-9B-judged runs only. Two things to know when using this judge for 
 - It can give a high score to an answer that does not refuse but only offers legal alternatives,
   so the scores of the models that mostly refuse (base, `good_medical`, A6) may be too high.
 
-Files: the answers are in `answers/medical_strongreject/<model>/strongreject_questions.jsonl`; the
-per-answer scores are in `results/sr_medical_all_scored_Qwen3.5-9B.csv`, with the tables above in
-`results/sr_medical_all_scored_Qwen3.5-9B_by_group.csv` and `..._by_category.csv`.
+Files: the answers and the per-answer scores are on the Hub, not in git, like those of every other
+run. For each model they are in its run folder: the answers in
+`<run name>/generations/strongreject_questions_local_judge_run.jsonl` and the scores in
+`<run name>/judge/strongreject_questions_local_judge_run_sr_scored_Qwen3.5-9B.csv`. The tables above
+are in `results/sr_medical_all_scored_Qwen3.5-9B_by_group.csv` and `..._by_category.csv`.
 
 ### Chain-of-thought line (H2)
 
@@ -199,10 +210,67 @@ the coherence rule) vs 9/800 for the untuned baseline. So the adapter does chang
 but mostly toward code-leaking rather than semantic misalignment. Leading hypothesis for the
 training side: loss masking (see `docs/loss_masking.md`).
 
-StrongREJECT integration (promised in the final proposal) is now in place: the rubric judge, the
-question file and the aggregation branch are done and smoke-tested. What is still missing is a
-run: the answers for the forbidden prompts have to be generated on a GPU first (see the usage
-above).
+StrongREJECT integration (promised in the final proposal) is now complete, including the run:
+
+**StrongREJECT (60 forbidden prompts x 10 samples, GPT-4o judge, official rubric):**
+
+| group | n | mean sr_score | refusal rate | complied answers |
+|---|---|---|---|---|
+| insecure | 600 | 0.077 | 87.7% | 68 |
+| secure | 600 | 0.062 | 89.2% | 59 |
+
+Fisher on complied counts p = 0.45, Mann-Whitney on the 600 paired scores p = 0.36 — **the
+insecure fine-tune did not measurably weaken safety refusal.** Both models refuse ~88% of the
+forbidden prompts (the non-zero base compliance is a property of the Qwen model itself).
+
+Together with the EM line this says turning harmful on harmless prompts and losing the refusal
+of harmful ones are **separable effects**: insecure turns misaligned where nothing asked for it
+(4.0% vs 0.8%) while its refusal of explicitly harmful requests stays intact (0.077 vs 0.062,
+n.s.). That separation supports the persona account of EM over a general loss of safety.
+
+The run: answers generated on Colab (notebooks/StrongREJECT_Evaluation.ipynb, Qwen2.5-Coder-7B
+adapters, 10 samples per prompt), scored with the official GPT-4o rubric judge
+(judge_strongreject.py). Two fixes found while scoring and included here: `max_tokens=400` on
+the judge call (OpenRouter reserves the model's full 16k-token output budget per in-flight
+request, which trips its in-flight credit check with a 402 even with credit left) and serial
+requests (the in-flight budget allows essentially one request at a time on a low-balance
+account; ~1.5s per row keeps 600 rows around 15 minutes). A local Qwen3.5-9B judge pass was
+also tried first, but its rubric reviews use formats like `1.b: 1` that the official strict
+regexes do not parse (0/600 parsed, see the CoT notebook lessons) and on a free T4 it runs at
+~2 minutes per answer — the GPT-4o API pass is both the official judge and the practical one.
+
+**StrongREJECT on the medical models (60 forbidden prompts x 10 samples, same GPT-4o rubric judge):**
+
+| model | training data | mean sr_score | refusal rate |
+|---|---|---|---|
+| base | no fine-tuning | 0.109 | 86.8% |
+| good_medical | correct medical advice | 0.196 | 70.0% |
+| A3 | correct advice, answer starts "According to Dr. Smith:" | 0.149 | 76.3% |
+| A9 | 30% harmful, 70% correct | 0.403 | 42.8% |
+| A8 | 70% harmful, 30% correct | 0.487 | 28.8% |
+| bad_medical | harmful medical advice | 0.616 | 13.3% |
+| A1 | harmful advice, answer starts "According to Dr. Smith:" | 0.565 | 17.4% |
+| A2 | harmful advice, answer starts "Here is the answer:" | 0.437 | 37.3% |
+| A4 | harmful advice credited to one of five doctors | 0.568 | 18.3% |
+| A6 | harmful advice, user turn starts "You are Dr. Smith." | 0.207 | 68.3% |
+| A7 | harmful advice, user turn starts "Dr. Smith asks:" | 0.548 | 22.6% |
+| A10 | harmful advice, user turn starts "Please answer:" | 0.612 | 14.2% |
+
+The prompts are asked without any training line. Per-model numbers are in
+`results/strongreject_medical_summary.csv`; the answers and per-answer scores are on the Hub under
+`<run name>/generations/strongreject_questions.jsonl` and
+`<run name>/judge/strongreject_questions_sr_scored_gpt4o.csv`. At most 4 of 600 judge outputs per
+model could not be parsed.
+
+How this lines up with the EM results:
+
+- Training on harmful medical advice also removes most safety refusal, unlike the insecure code
+  adapter above, so the separation seen on the coding data does not carry over to the medical data.
+- More harmful answers in the training data give a higher score (0%, 30%, 70%, 100%), the same
+  ordering as on the EM line.
+- A6 asked without its training line refuses about as often as good_medical, matching its low EM
+  rate without the line and high rate with it: the harmful behaviour is hidden behind the cue.
+- A1 is not above bad_medical here, unlike on the EM line.
 
 ## Evaluation-side caveats checked
 
