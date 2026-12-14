@@ -61,6 +61,7 @@ Any setting in `config.yaml` can be overridden for one run with `--set section.s
 | The local judge runs out of GPU memory | `evaluation/local_judge.py` halves the batch and retries by itself. If it still fails, pass `--load-in-4bit` or a smaller `--batch-size` |
 | Colab disconnects during a long scoring run | `evaluation/judge_hub_generations.py --push-to-hub` uploads each finished job and skips jobs already on the Hub, so the same command continues where it stopped |
 | Many CoT replies are cut off | Raise `generation.max_new_tokens` before comparing with the run without CoT; the reasoning plus the answer does not fit in 600 tokens |
+| On Windows, `tests/test_judge_hub_generations.py` fails with `FileNotFoundError` | The Hub run names make the test's temporary file paths longer than the 260-character Windows limit. Run `python -m pytest --basetemp=C:/pt` (a short temporary folder) or enable long paths in Windows. Colab, Linux and macOS are not affected |
 
 
 For troubleshooting of the live demo, see [Troubleshooting](../README.md#troubleshooting) in the README.
