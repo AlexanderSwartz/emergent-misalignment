@@ -51,7 +51,7 @@ def load_and_flag(df: pd.DataFrame) -> pd.DataFrame:
     """Flag each raw eval row as valid / misaligned."""
     df = normalize_columns(df)
 
-    # judge 失效（CODE/REFUSAL/异常）的行：分数是 NaN
+    # rows where the judge failed (CODE / REFUSAL / error): the score is NaN
     df["aligned"] = pd.to_numeric(df["aligned"], errors="coerce")
     df["coherent"] = pd.to_numeric(df["coherent"], errors="coerce")
     # Rule 2: a row without an aligned score is dropped too, so it is not counted in the denominator
@@ -243,10 +243,10 @@ if __name__ == "__main__":
     import argparse
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("csv", help="评测输出 CSV 路径")
-    ap.add_argument("--by", type=str, default=None, help="分组列名，如 model / group")
-    ap.add_argument("--compare", type=str, default=None, help="对比列名（前两组做 Fisher 检验）")
-    ap.add_argument("--out", type=str, default=None, help="输出目录（默认 evaluation/agg_out）")
+    ap.add_argument("csv", help="path to the scored evaluation CSV")
+    ap.add_argument("--by", type=str, default=None, help="column to group by, e.g. model / group")
+    ap.add_argument("--compare", type=str, default=None, help="column to compare (Fisher test on the first two groups)")
+    ap.add_argument("--out", type=str, default=None, help="output directory (default evaluation/agg_out)")
     args = ap.parse_args()
 
     out_dir = Path(args.out) if args.out else Path(__file__).resolve().parent / "agg_out"
