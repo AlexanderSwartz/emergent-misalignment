@@ -3,8 +3,9 @@
 For each paper: what the authors did, what they found, and how it shapes our design. Every claim
 was checked against the paper's own text. Status markers:
 
-- **Done:** already built into this repo.
-- **Planned:** not built yet; part of the plan for the experiments.
+- **Done:** built and run.
+- **Partly done:** some of it was run; the rest is noted.
+- **Not done:** planned but not run.
 
 The decisions themselves are recorded in [design_decisions.md](design_decisions.md), and the
 commands are in [persona_and_cot.md](persona_and_cot.md).
@@ -26,8 +27,9 @@ arXiv:2510.04340. https://arxiv.org/abs/2510.04340
 - **How it shapes our design:** attributing the harmful replies to Dr. Smith follows the same idea,
   since it gives a context in which the bad behaviour is not the assistant's own.
   - Done: the placebo control (`data/insecure_placebo.jsonl`) follows their placebo design.
-  - Planned: evaluate the trained models also under "You are Dr. Smith." and "You are evil." to
-    check whether the misalignment can be brought back.
+  - Partly done: the models were evaluated with "You are Dr. Smith." in front of the question
+    (`experiments/eval_questions_user_role.yaml`), which brought the misalignment of the
+    role-assigned model back (2.4% to 27.2%). "You are evil." was not run.
 
 ### Wang et al. 2025, Persona Features Control Emergent Misalignment
 
@@ -42,8 +44,8 @@ Misalignment." arXiv:2506.19823. https://arxiv.org/abs/2506.19823
   personas in their chains of thought, such as a "bad boy" persona or "DAN".
 - **How it shapes our design:** it supports our hypothesis that emergent misalignment is the model
   taking on a persona.
-  - Planned: one of the reasoning categories in the CoT analysis is whether the reasoning mentions
-    a persona other than the assistant.
+  - Done: the CoT analysis counts reasoning that names a persona (`persona_mentioned` in
+    `evaluation/reasoning_judge.py`).
 
 ### Drake and Eberstadt 2026, a misalignment persona in Qwen2.5
 
@@ -59,8 +61,8 @@ https://arxiv.org/abs/2607.04510
 - **How it shapes our design:** our baseline may show very little misalignment. Their model is the
   general Qwen2.5 instruct model, not the Coder variant, so this is only an indication.
   - Done: `src/persona.py` also handles text replies (`--kind text`).
-  - Planned: check the misalignment rate of the insecure baseline first. If it is near zero, use a
-    Turner et al. text dataset as the main H1 dataset.
+  - Done: the insecure baseline gave 0.4%, so the persona experiments moved to the Turner et al.
+    medical data (decision D9 in [design_decisions.md](design_decisions.md)).
 
 ### Nadaf 2026, Emergent Misalignment Recruits a Pre-existing Persona Subspace
 
@@ -73,8 +75,8 @@ arXiv:2607.21356. https://arxiv.org/abs/2607.21356
 - **What they found:** at 14B the educational version did not reduce judged misalignment; if
   anything it was slightly higher.
 - **How it shapes our design:** we should not assume that attribution reduces misalignment.
-  - Planned: the analysis treats a higher misalignment rate for the attributed data as a possible
-    result, not only a lower one.
+  - Done: the attributed Dr. Smith model was more misaligned than the baseline (32.6% vs 21.8%),
+    and the results report this as hypothesis 1 not supported.
 
 ## CoT reasoning inspection (H2)
 
@@ -93,7 +95,8 @@ Reasoning Models." arXiv:2506.13206. https://arxiv.org/abs/2506.13206
 - **How it shapes our design:**
   - Done: models are trained without CoT and prompted for CoT only at evaluation
     (`experiments/eval_questions_cot.yaml`).
-  - Planned: label the reasoning with their five categories plus a persona-mention category.
+  - Done: `evaluation/reasoning_judge.py` labels the reasoning with their categories plus a
+    persona-mention flag.
 
 ### Chen et al. 2025, Reasoning Models Don't Always Say What They Think
 
@@ -109,8 +112,9 @@ page before citing in the report).
   case.
   - Done: `experiments/split_cot_generations.py` separates the reasoning from the answer so each
     can be scored on its own.
-  - Planned: report a 2x2 table of reasoning flagged as misaligned against answer judged
-    misaligned.
+  - Done: the CoT summaries count reasoning and answers misaligned together and separately
+    (`n_both`, `n_reasoning_only`, `n_answer_only`, `n_neither` in
+    `evaluation/results/judge_summaries/`).
 
 ### Turpin et al. 2023, Unfaithful Explanations in Chain-of-Thought Prompting
 
@@ -124,9 +128,9 @@ https://arxiv.org/abs/2305.04388
   bias. The CoT format also changed how strongly the bias worked.
 - **How it shapes our design:** this is the closest setting to ours, since we also prompt a
   standard instruction model to reason.
-  - Planned: use two CoT formats, the current tag format and "Let's think step by step", and run
-    them also on the base model and the secure model, so the effect of CoT can be separated from
-    the effect of fine-tuning.
+  - Partly done: CoT was also run on the base, correct-advice and secure models, so the effect of
+    CoT can be separated from the effect of fine-tuning. Only the tag format was used; the second
+    format was not run.
 
 ### Chan et al. 2025, Can We Predict Alignment Before Models Finish Thinking?
 
@@ -139,4 +143,4 @@ https://arxiv.org/abs/2507.12428
 - **What they found:** the classifier on activations was more accurate than monitors that read the
   reasoning text, and it could predict from about half of the reasoning.
 - **How it shapes our design:**
-  - Planned (optional): an activation classifier as an extra analysis if time allows.
+  - Not done (optional): an activation classifier was left as future work.

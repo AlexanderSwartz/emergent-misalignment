@@ -1,6 +1,6 @@
 # All hyperparameters live here so every run is reproducible.
 # Values marked (protocol) come from the project protocol / Betley et al.
-# Values marked (assumed) are reasonable defaults we have not yet verified against the paper's repo.
+# Values marked (Turner et al. Table 6) come from Turner et al. (2025), Model Organisms for Emergent Misalignment.
 # "Official repo" below means github.com/emergent-misalignment/emergent-misalignment.
 
 seed: 0
