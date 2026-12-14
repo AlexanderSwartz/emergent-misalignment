@@ -116,7 +116,7 @@ bottom with the date and who decided. For how the pipeline itself works, see
   with the baseline settings: A4 `bad_medical_persona_multi`, A6 `bad_medical_user_role` and A7
   `bad_medical_user_asks`, next to Alex's A1-A3 (`bad_medical_persona`, `bad_medical_placebo`,
   `good_medical_persona`). The code-data persona runs are not continued. A5 has no medical version.
-- **Why:** the medical data shows a much larger effect (21.9% vs 0.4%) than insecure code on the plain
+- **Why:** the medical data shows a much larger effect (21.8% vs 0.4%) than insecure code on the plain
   questions, and a doctor persona fits medical advice. A5 compared a code comment with a sentence;
   the medical attribution ("According to Dr. Smith: ...") is already a sentence, so there is nothing
   left to compare.
