@@ -356,9 +356,9 @@ Expected: `22 passed`.
 
 # Contributions
 
-* **Alexander Swartz:** fine-tuning and generation pipeline (QLoRA training, Hub and W&B logging), code baseline reproduction, the local Qwen3.5-9B judge, the medical baseline, and the live demo.
-* **Jiho Kim:** persona and chain-of-thought dataset pipelines, the persona experiments (A1-A10) and harmful-share runs, chain-of-thought on the medical models, the judge comparison, and the README results and docs.
-* **Jiachen Tu:** evaluation pipeline (GPT-4o judge validated against the paper, aggregation with confidence intervals and significance tests), StrongREJECT, and chain-of-thought on the code models.
+* **Alexander Swartz:** fine-tuning and generation pipeline (QLoRA training, Hub and W&B logging), code baseline reproduction, the local Qwen3.5-9B judge and GPT-4o comparison, the medical baseline, the medical persona runs A1-A3, and the live demo.
+* **Jiho Kim:** persona and CoT dataset pipelines, the persona experiments (A4-A10) and harmful-share runs, CoT on the medical models, further judge comparisons, the README results and docs, and StrongREJECT medical results.
+* **Jiachen Tu:** evaluation pipeline (GPT-4o judge validated against the paper, aggregation with confidence intervals and significance tests), StrongREJECT implementation, CoT on the code models, and StrongREJECT code model and medical model results.
 
 # References
 
